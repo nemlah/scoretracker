@@ -25,6 +25,7 @@ const STRINGS = {
   tlExclWonSr: 'Exclusion won',
   tlWonIcon: 'W',
   evWonPlayer: 'Exclusion won by',
+  evWonPlayerFor: 'Exclusion won by, {label}',
   evNoPlayer: 'No player',
   manUpButton: 'Man-up',
   manUpEndButton: 'End man-up · no goal',

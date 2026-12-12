@@ -177,15 +177,15 @@ derived, so a man-down it closed reopens.
 - Undo names the credit: "Undo: Exclusion won · #7 Papadakis (Q3)". A man-up
   with no player keeps "Undo: Man-up (Q3)".
 - Wide landscape (two tile columns) keeps the same one-row order and
-  grouping.
-- Narrow landscape (≤800 px wide and ≤500 px tall, `css/tracker.css`
-  landscape rules; today GOAL spans two rows beside EXCL over PEN): two
-  columns of two rows, attack on the left (GOAL over WON), fouls on the
-  right (EXCL over PEN), with the same group gap and colours. Rows stay
-  44 px, so the tile keeps today's height: GOAL and WON join the existing
-  44 px row override there (the default button minimum is 48 px,
-  `css/tracker.css:887-891`). Two tiles already slightly overflow a 360 px
-  tall screen and the list scrolls, as today.
+  grouping, with GOAL the widest button.
+- In short landscape (≤500 px tall), the tile pane's width determines the
+  layout. At `@container grouped-tiles (max-width: 31rem)`, one row would
+  leave targets under 44 px wide. This covers every landscape phone up to
+  800 px wide and an 844 px phone whose notch insets narrow the pane.
+  Attack stacks on the left (GOAL over WON) and fouls on the right (EXCL
+  over PEN), with the same group gap and colours. Both rows stay 44 px
+  tall, so the tile keeps today's height. Two tiles already slightly
+  overflow a 360 px tall screen and the list scrolls, as today.
 
   ```
    7  Papadakis      2  ● ● ○
@@ -304,7 +304,9 @@ lists them in the plan.
 
 | Older file | Effect | Accepted |
 |---|---|---|
-| `taps.js` with new `live.js` | the old tapper would drop the player or refuse the tap, so WON is shown only when the loaded tapper reports it supports credited man-ups (a flag read with a fallback of false); the dock MAN-UP still works | yes: no WON on that phone until it reloads |
+| `taps.js` with new `live.js` | the old tapper lacks the credited man-up flag, so WON stays hidden and the tile keeps the previous three-button layout. The dock MAN-UP still works | yes: no WON on that phone until it reloads |
+| `taps.js` or `app.js` with new `repo.js` | `game.events` no longer holds other event types, so the previous tapper cannot undo or retry them. A pending remove of such an event may be confirmed or dropped | yes for this release because nothing writes other types yet. Revisit when a new event type ships |
+| `viewer.js` with new `model.js` | a player whose only stat is a credited man-up shows 0 / 0 / 0 because the previous viewer has no Won column | yes, a reload fixes it |
 | `situations.js` / `model.js` | credited `manUp` treated as a plain man-up; no Won count; the Man-up goal switch can delete a credited start, and switching on after a fractional end leaves the box off (see Data) | yes |
 | `events.js` | no player picker on man-up rows; the switch still works (each change is one `add` or `remove`) | yes |
 | `strings.js` | new labels show as key names until reload | yes (existing rule) |
@@ -326,8 +328,8 @@ lists them in the plan.
   game and season columns and a timeline line; earlier games count 0; the
   tolerant-readers change ships in this release; a future fifth action goes
   behind ⋯.
-- Narrow landscape: attack column (GOAL over WON) beside fouls column (EXCL
-  over PEN), 12/12/2026.
+- Narrow landscape (tile pane ≤31 rem): attack column (GOAL over WON)
+  beside fouls column (EXCL over PEN), 12/12/2026.
 
 ## Left to the builder
 

@@ -114,6 +114,10 @@ test('360 px: the players table has no sideways scroll', async ({ page }) => {
   await seed('games/g1', final);
   await openPlayers(page);
   await expect(seasonWon(page, 'Παπαδημητρόπουλος')).toBeVisible();
+  const totals = page.getByRole('table', { name: 'Player totals' });
+  await expect(totals.locator('th:last-child')).toHaveCSS('padding-right', '12px');
+  await expect(totals.getByTestId('season-row').filter({ hasText: 'Παπαδημητρόπουλος' }).locator('td:last-child'))
+    .toHaveCSS('padding-right', '12px');
   await expect.poll(async () => (await noSideScroll(page)).scroll).toBeLessThanOrEqual(360);
   await tab(page, 'results').click();
   await page.getByTestId('result-link').click();
@@ -122,6 +126,9 @@ test('360 px: the players table has no sideways scroll', async ({ page }) => {
   await tab(page, 'players').click();
   const row = page.getByTestId('player-row').filter({ hasText: 'Παπαδημητρόπουλος' });
   await expect(row.getByTestId('player-won')).toBeVisible();
+  const players = page.getByRole('table', { name: 'Our players' });
+  await expect(players.locator('th:last-child')).toHaveCSS('padding-right', '12px');
+  await expect(row.locator('td:last-child')).toHaveCSS('padding-right', '12px');
   await expect.poll(async () => (await noSideScroll(page)).scroll).toBeLessThanOrEqual(360);
 });
 

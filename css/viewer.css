@@ -378,6 +378,7 @@ td.num { font: 700 1.25rem/1.2 var(--font-num); font-variant-numeric: tabular-nu
 /* Leave room for the cap and name beside the attack and foul columns on small phones. */
 @media (max-width: 400px) {
   table.players .num { width: auto; padding-inline: 0.25rem; }
+  table.players .num:last-child { padding-right: 0.75rem; }
 }
 .panel-card .who { flex-wrap: nowrap; gap: 0.625rem; overflow-wrap: normal; }
 .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -62,6 +62,22 @@ test('games with pending entries and no watch are reconciled with one server rea
   assert.equal(reads.length, 2);
 });
 
+test('recovery confirms an add in otherEvents without resending it', async () => {
+  const event = { id: 'a1', type: 'assist', period: 1, ts: 1000, playerId: 'p1' };
+  const { recovery, journal, reads, calls } = setup({
+    games: { saved: { id: 'saved', events: [], otherEvents: [event] } },
+  });
+  journal.record('saved', 'add', event);
+  assert.deepEqual(journal.pendingGameIds(), ['saved']);
+
+  await recovery.reconcileOrphans();
+  assert.deepEqual(journal.pendingGameIds(), []);
+  assert.deepEqual(journal.failed('saved'), []);
+  await recovery.retry('saved');
+  assert.deepEqual(reads, ['saved']);
+  assert.deepEqual(calls, []);
+});
+
 test('a game that does not exist on the server fails its entries as gone', async () => {
   const { recovery, journal } = setup();
   journal.record('never-created', 'add', e1);
