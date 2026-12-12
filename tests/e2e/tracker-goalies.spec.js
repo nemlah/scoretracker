@@ -476,10 +476,12 @@ test('the goalie sheet shows the cap, name and current in-goal badge above its a
   const cancel = sheet.getByTestId('goalie-more-close');
   await expect(cancel).toHaveText('Cancel');
   await expect(cancel).toHaveAccessibleName('Cancel');
-  const [goal, excl, pen, bottom] = await Promise.all(['more-goal', 'more-excl', 'more-pen', 'goalie-more-close']
+  const [goal, won, excl, pen, bottom] = await Promise.all(['more-goal', 'more-won', 'more-excl', 'more-pen', 'goalie-more-close']
     .map(id => sheet.getByTestId(id).boundingBox()));
-  expect(goal.width).toBeCloseTo(2 * excl.width, 0);
+  // One row of Goal, Won, then Exclusion and Pen: Goal is the widest, Exclusion and Pen are equal.
+  expect(goal.width).toBeGreaterThan(Math.max(won.width, excl.width, pen.width));
   expect(excl.width).toBeCloseTo(pen.width, 0);
+  expect(goal.y).toBeCloseTo(won.y, 0);
   expect(goal.y).toBeCloseTo(excl.y, 0);
   expect(excl.y).toBeCloseTo(pen.y, 0);
   expect(bottom.y).toBeGreaterThanOrEqual(goal.y + goal.height);
