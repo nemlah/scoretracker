@@ -912,10 +912,12 @@ body.live-r3 .toast { padding-inline: 0.875rem; }
   /* The tile pane is a size container, so the grouped row can choose its layout from the room the tiles really have: a notch
      takes its insets from the pane (an 844 px phone has tiles as narrow as a 667 px one), which a viewport query cannot see. */
   body.live-r3 .tiles:has(.tile-actions--grouped) { container: grouped-tiles / inline-size; }
-  /* The grouped row on a short landscape tile (about 260 px inside at 900 px wide): one row, tighter gaps, and the columns
-     weighted towards the longest label (Exclusion). */
+  /* The grouped row on a short landscape tile (about 245 px of buttons at 900 px wide, 203 px on the narrowest pane that
+     keeps one row, just over 31rem): one row, tighter gaps (4 px inside a group, 10 px between them). GOAL keeps the
+     widest column; EXCL is the next, and has no side padding so its label (Exclusion, 50 px at 12 px) still fits on that
+     narrowest pane, where WON and PEN are still 44 px targets. */
   body.live-r3 .tile--board .tile-actions--grouped {
-    --tile-won-cols: minmax(0, 1.15fr) minmax(0, 1fr) 0.25rem minmax(0, 1.35fr) minmax(0, 1fr);
+    --tile-won-cols: minmax(0, 1.3fr) minmax(0, 1fr) 0.125rem minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 0.25rem;
   }
   body.live-r3 .tile--board .tile-actions--grouped .btn--goal { font-size: 1.375rem; padding-inline: 0.125rem; }
@@ -924,6 +926,7 @@ body.live-r3 .toast { padding-inline: 0.875rem; }
     padding-inline: 0.125rem;
     font-size: 0.75rem;
   }
+  body.live-r3 .tile--board .tile-actions--grouped .btn--excl { padding-inline: 0; }
 }
 /* On the narrowest phones sideways (667 px) Goal gets a column of its own, with Exclusion over Pen. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
