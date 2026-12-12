@@ -114,6 +114,39 @@ test('eventLabel names penalty fouls and situation events', () => {
   }
 });
 
+test('eventLabel names a credited man-up', () => {
+  const players = [{ playerId: 'p7', cap: 7, name: 'Papadakis' }];
+  assert.equal(eventLabel({ type: 'manUp', playerId: 'p7' }, players), 'Exclusion won · #7 Papadakis');
+});
+
+test('eventLabel keeps Man-up without a player', () => {
+  const events = [{ type: 'manUp' }, { type: 'manUp', playerId: 'gone' }];
+  assert.deepEqual(events.map(event => eventLabel(event, lineup)), ['Man-up', '#? Unknown player']);
+});
+
+test('eventLabel labels an unknown type as Other event', () => {
+  assert.equal(eventLabel({ type: 'assist', playerId: 'p5' }, lineup), 'Other event');
+  assert.equal(eventLabel({ type: 'assist' }, lineup), 'Other event');
+});
+
+test('the new keys exist', () => {
+  const expected = {
+    wonButton: 'Won',
+    wonFor: 'Exclusion won by {name}',
+    exclWonNamed: 'Exclusion won · #{cap} {name}',
+    otherEvent: 'Other event',
+    colWon: 'Won',
+    tlExclWonSr: 'Exclusion won',
+    tlWonIcon: 'W',
+    evWonPlayer: 'Exclusion won by',
+    evNoPlayer: 'No player',
+  };
+  for (const [key, text] of Object.entries(expected)) {
+    assert.equal(strings.hasString(key), true, key);
+    assert.equal(t(key), text, key);
+  }
+});
+
 test('situationShort labels tracked and untracked games', () => {
   assert.equal(situationShort({ manUp: { played: 7, scored: 3 }, manDown: { played: 6, stopped: 4 } }), 'MU 3/7 · MD 4/6');
   assert.equal(situationShort(null), '—');
