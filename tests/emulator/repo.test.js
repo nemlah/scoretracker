@@ -664,6 +664,19 @@ test('a game read through the repo keeps the last version of a duplicated event 
   assert.deepEqual(game.events, [other, goalB]);
 });
 
+test('a game read keeps unknown-type events out of events and in otherEvents', async () => {
+  const { db, repo } = await activeClient();
+  const id = await createGame(repo);
+  const future = { id: 'x1', type: 'futureType', period: 'SO', ts: 5 };
+  await seedEvents(id, [goalA, future]);
+  const { data: game } = await nextSnapshot(cb => repo.watchGame(id, cb),
+    (_data, meta) => !meta.fromCache && !meta.hasPendingWrites);
+  assert.deepEqual(game.otherEvents, [future]);
+  assert.deepEqual(game.events, [goalA]);
+  await repo.removeEvent(id, game.otherEvents[0]);
+  assert.deepEqual((await read(db, `games/${id}`)).events, [goalA]);
+});
+
 test('removeEvent clears every version of an id the repo has seen', async () => {
   const { db, repo } = await activeClient();
   const id = await createGame(repo);

@@ -112,7 +112,13 @@ export function createRepo(db) {
     const data = { ...snapshot.data(), id: snapshot.id };
     if (!Array.isArray(data.events)) return data;
     remember(snapshot);
-    return { ...data, events: model.uniqueEvents?.(data.events) ?? data.events };
+    const events = model.uniqueEvents?.(data.events) ?? data.events;
+    const { known, other } = model.splitEvents?.(events) ?? {
+      known: events.filter(event => model.EVENT_TYPES.includes(event?.type)),
+      other: events.filter(event => event !== null && typeof event === 'object'
+        && !model.EVENT_TYPES.includes(event.type)),
+    };
+    return { ...data, events: known, otherEvents: other };
   }
 
   // The entries to remove with this event: itself, and every other remembered version of its id.

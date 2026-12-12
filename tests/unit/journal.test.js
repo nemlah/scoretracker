@@ -15,19 +15,22 @@ function fakeStorage() {
 const e1 = makeEvent('goal', 1, 'p1', 1000, 'e1');
 const stored = storage => JSON.parse(storage.getItem('wp-journal'));
 
-test('entries of every event type load; an unknown type still empties the journal', () => {
-  for (const type of ['save', 'penSave', 'gkIn']) assert.ok(m.EVENT_TYPES.includes(type));
+test('a stored entry with an unknown event type is kept', () => {
   const storage = fakeStorage();
-  const entries = m.EVENT_TYPES.map((type, index) => ({
+  const entries = [...m.EVENT_TYPES, 'futureType'].map((type, index) => ({
     id: `j${index}`, gameId: 'g', op: 'add',
     event: makeEvent(type, 1, null, index, `e${index}`), status: 'failed',
   }));
   storage.setItem('wp-journal', JSON.stringify(entries));
   assert.deepEqual(createJournal(storage).failed('g'), entries);
-  storage.setItem('wp-journal', JSON.stringify([...entries, {
-    id: 'unknown', gameId: 'g', op: 'add', event: makeEvent('shot', 1, null, 10, 'shot'), status: 'failed',
-  }]));
-  assert.deepEqual(createJournal(storage).failed('g'), []);
+});
+
+test('one invalid stored entry is dropped and the valid ones are kept', () => {
+  const storage = fakeStorage();
+  const valid = { id: 'j1', gameId: 'g', op: 'add', event: e1, status: 'failed' };
+  const invalid = { id: 'j2', op: 'remove', event: e1, status: 'failed' };
+  storage.setItem('wp-journal', JSON.stringify([invalid, valid]));
+  assert.deepEqual(createJournal(storage).failed(), [valid]);
 });
 
 test('add confirmed when server has the event', () => {
@@ -76,6 +79,17 @@ test('replace semantics', () => {
   assert.deepEqual(journal.reconcile('g', [unassigned]), { confirmed: 1, failed: [] });
   journal.record('g', 'replace', unassigned);
   assert.equal(journal.reconcile('g', []).failed.length, 1);
+});
+
+test('reconcile confirms a replace only when the whole event matches', () => {
+  const journal = createJournal(fakeStorage());
+  const goal = { ...e1, playerId: 'a' };
+  const entry = journal.record('g', 'replace', { ...goal, assist: 'b' });
+  const missingAssist = journal.reconcile('g', [goal]);
+  journal.markRetried(entry.id);
+  const reordered = journal.reconcile('g', [{ assist: 'b', ...goal }]);
+  assert.deepEqual(missingAssist, { confirmed: 0, failed: [{ ...entry, status: 'failed' }] });
+  assert.deepEqual(reordered, { confirmed: 1, failed: [] });
 });
 
 test('reconcile only touches the given game', () => {

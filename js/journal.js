@@ -1,5 +1,3 @@
-import { EVENT_TYPES } from './model.js';
-
 /** @typedef {import('./model.js').Event} Event */
 /**
  * @typedef {Object} Entry
@@ -17,13 +15,23 @@ function validEntry(entry) {
     && ['add', 'remove', 'replace'].includes(entry.op)
     && ['pending', 'failed'].includes(entry.status)
     && typeof event?.id === 'string'
-    && EVENT_TYPES.includes(event.type)
+    && typeof event.type === 'string' && event.type.length > 0
     && [1, 2, 3, 4, 'SO'].includes(event.period)
     && Number.isFinite(event.ts)
     && (!Object.hasOwn(event, 'playerId') || typeof event.playerId === 'string');
 }
 
 const copyEntry = entry => ({ ...entry, event: { ...entry.event } });
+
+// Firestore can return fields in a different order, including in nested objects.
+function sameValue(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
+}
 
 /**
  * Local safety net for event writes. Reconcile only against a server snapshot
@@ -51,7 +59,7 @@ export function createJournal(storage, key = 'wp-journal') {
     if (raw == null) return;
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.every(validEntry)) entries = parsed;
+      if (Array.isArray(parsed)) entries = parsed.filter(validEntry);
     } catch {
       // Corrupt data starts empty; a later write can repair storage.
     }
@@ -97,7 +105,7 @@ export function createJournal(storage, key = 'wp-journal') {
         const serverEvent = serverEvents.find(event => event.id === entry.event.id);
         const matches = entry.op === 'add' ? serverEvent !== undefined
           : entry.op === 'remove' ? serverEvent === undefined
-            : serverEvent !== undefined && serverEvent.playerId === entry.event.playerId;
+            : sameValue(serverEvent, entry.event);
         if (matches) {
           confirmed += 1;
           return false;

@@ -93,7 +93,7 @@ export function createLineupSheet(ctx, host) {
   function renderDraft() {
     const state = ctx.getState();
     const writable = state.writable ?? state.active;
-    const events = game?.events ?? [];
+    const events = [...(game?.events ?? []), ...(game?.otherEvents ?? [])];
     const keep = new Set(draft.map(player => player.playerId));
     for (const [id, parts] of rows) {
       if (!keep.has(id)) { parts.el.remove(); rows.delete(id); }

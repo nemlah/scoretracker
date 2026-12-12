@@ -438,7 +438,7 @@ function reconcileWatch(watch) {
   if (!journal || !last || !isConfirmed(last.meta) || writesInFlight > 0) return;
   // The server answered and the game is not there (deleted, or its creation was refused).
   if (last.game === null) journal.markGone(watch.gameId);
-  else journal.reconcile(watch.gameId, last.game.events ?? []);
+  else journal.reconcile(watch.gameId, [...(last.game.events ?? []), ...(last.game.otherEvents ?? [])]);
   refreshFailed();
 }
 
