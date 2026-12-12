@@ -83,21 +83,31 @@ export function manUpSwitch(game, goalId, on, id = crypto.randomUUID()) {
   if (!isTracked(game)) return null;
   const goal = game.events.find(event => event.id === goalId && event.type === 'goal');
   if (!goal || ![1, 2, 3, 4].includes(goal.period)) return null;
-  const scored = replaySituations(game).closed.find(situation => situation.kind === 'manUp'
+  const { closed } = replaySituations(game);
+  const scored = closed.find(situation => situation.kind === 'manUp'
     && situation.outcome === 'scored' && situation.closedBy === goalId);
   if (on === Boolean(scored)) return null;
 
+  const inWindow = game.events.filter(event => event.period === goal.period
+    && (event.type === 'manUp' || event.type === 'manUpEnd')
+    && goal.ts - 1 <= event.ts && event.ts < goal.ts)
+    .sort((a, b) => b.ts - a.ts);
   if (on) {
     // Only an end that really closed a man-up is undone; an orphan end (its start was deleted) stays.
-    const { closed } = replaySituations(game);
-    const end = game.events.find(event => event.type === 'manUpEnd' && event.ts === goal.ts - 1
-      && closed.some(situation => situation.closedBy === event.id));
+    const end = inWindow.find(event => event.type === 'manUpEnd'
+      && closed.some(situation => situation.kind === 'manUp' && situation.closedBy === event.id));
     if (end) return { op: 'remove', event: end };
-  } else if (scored.startTs === goal.ts - 1) {
-    return { op: 'remove', event: game.events.find(event => event.id === scored.startId) };
+  } else {
+    const start = inWindow.find(event => event.id === scored.startId);
+    if (start && start.playerId == null) return { op: 'remove', event: start };
   }
+
+  // A credit edit can reorder tied events, so refuse if rounding leaves no gap.
+  const latest = inWindow[0]?.ts;
+  const ts = latest == null ? goal.ts - 1 : (latest + goal.ts) / 2;
+  if (!(ts < goal.ts) || (latest != null && !(latest < ts))) return null;
   return {
     op: 'add',
-    event: { id, type: on ? 'manUp' : 'manUpEnd', period: goal.period, ts: goal.ts - 1 },
+    event: { id, type: on ? 'manUp' : 'manUpEnd', period: goal.period, ts },
   };
 }

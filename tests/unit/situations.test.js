@@ -209,5 +209,80 @@ test('manUpSwitch returns null when nothing should change', () => {
 test('manUpSwitch on with only an orphan end adds a start', () => {
   const game = g([ev('manUpEnd', 2, null, 99), ev('goal', 2, 'p1', 100)]);
   const change = s.manUpSwitch(game, 'e100', true, 'x');
-  assert.deepEqual(change, { op: 'add', event: { id: 'x', type: 'manUp', period: 2, ts: 99 } });
+  assert.deepEqual(change, { op: 'add', event: { id: 'x', type: 'manUp', period: 2, ts: 99.5 } });
+});
+
+const switchGoal = ev('goal', 1, 'p1', 1000, 'g');
+
+test('switch off keeps a credited start at goal.ts-1 and adds an end at 999.5', () => {
+  const game = g([ev('manUp', 1, 'p2', 999), switchGoal]);
+  assert.deepEqual(s.manUpSwitch(game, 'g', false, 'x'), {
+    op: 'add', event: ev('manUpEnd', 1, null, 999.5, 'x'),
+  });
+});
+
+test('switch off removes an uncredited start anywhere in the window', () => {
+  const starts = [ev('manUp', 1, null, 999), ev('manUp', 1, null, 999.5)];
+  const changes = starts.map(start => s.manUpSwitch(g([start, switchGoal]), 'g', false, 'x'));
+  assert.deepEqual(changes, starts.map(event => ({ op: 'remove', event })));
+});
+
+test('switch off adds an end at 999 when the credited start is earlier', () => {
+  const start = ev('manUp', 1, 'p2', 500);
+  // A second credit occupies a timestamp even though replay ignores it as a start.
+  const second = ev('manUp', 1, 'p3', 999.5);
+  const games = [g([start, switchGoal]), g([start, second, switchGoal])];
+  assert.deepEqual(games.map(game => s.manUpSwitch(game, 'g', false, 'x')), [
+    { op: 'add', event: ev('manUpEnd', 1, null, 999, 'x') },
+    { op: 'add', event: ev('manUpEnd', 1, null, 999.75, 'x') },
+  ]);
+});
+
+test('switch on removes the end that closed the man-up at a fractional ts', () => {
+  const end = ev('manUpEnd', 1, null, 999.5);
+  const game = g([ev('manUp', 1, 'p2', 999), end, switchGoal]);
+  assert.deepEqual(s.manUpSwitch(game, 'g', true, 'x'), { op: 'remove', event: end });
+});
+
+test('switch on removes the latest closing end even with a later orphan', () => {
+  const end = ev('manUpEnd', 1, null, 999.5);
+  const game = g([
+    ev('manUp', 1, 'p2', 500), end, ev('manUpEnd', 1, null, 999),
+    ev('manUp', 1, 'p3', 999.25), ev('manUpEnd', 1, null, 999.75), switchGoal,
+  ]);
+  assert.deepEqual(s.manUpSwitch(game, 'g', true, 'x'), { op: 'remove', event: end });
+});
+
+test('switch on beside an orphan end at 999 adds the start at 999.5', () => {
+  const game = g([ev('manUpEnd', 1, null, 999), switchGoal]);
+  assert.deepEqual(s.manUpSwitch(game, 'g', true, 'x'), {
+    op: 'add', event: ev('manUp', 1, null, 999.5, 'x'),
+  });
+});
+
+test('events after the goal or in another period do not move the placement', () => {
+  const events = [ev('manUp', 1, null, 1001), ev('manUpEnd', 2, null, 999), switchGoal];
+  const games = [g(events), g([...events, ev('manUpEnd', 1, null, 999.5)])];
+  assert.deepEqual(games.map(game => s.manUpSwitch(game, 'g', true, 'x')), [
+    { op: 'add', event: ev('manUp', 1, null, 999, 'x') },
+    { op: 'add', event: ev('manUp', 1, null, 999.75, 'x') },
+  ]);
+});
+
+test('the switch refuses when the halfway point is not strictly between', () => {
+  const latest = 1000 - 2 ** -43;
+  const game = g([ev('manUpEnd', 1, null, latest), switchGoal]);
+  assert.equal(s.manUpSwitch(game, 'g', true, 'x'), null);
+});
+
+test('off, on, off, on on a credited man-up returns to the start events with no repeated ts', () => {
+  const start = ev('manUp', 1, 'p2', 999);
+  const initial = [start, switchGoal];
+  let events = initial;
+  for (const [i, on] of [false, true, false, true].entries()) {
+    const { op, event } = s.manUpSwitch(g(events), 'g', on, 'x' + i);
+    events = op === 'add' ? [...events, event] : events.filter(e => e.id !== event.id);
+    const expected = on ? initial : [...initial, ev('manUpEnd', 1, null, 999.5, 'x' + i)];
+    assert.deepEqual(events, expected);
+  }
 });
