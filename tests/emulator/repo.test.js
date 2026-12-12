@@ -255,10 +255,10 @@ test('recomputeSeason stores per-game player lines and excludes friendlies from 
 
   const { players, results } = await read(db, 'stats/2026-27');
   assert.deepEqual(results.map(row => row.gameId), [friendly, league]);
-  assert.deepEqual(results[0].players, { a: { name: 'Alexiou', goals: 0, excl: 1, pens: 0 } });
-  assert.deepEqual(results[1].players, { a: { name: 'Alexiou', goals: 1, excl: 0, pens: 0 } });
+  assert.deepEqual(results[0].players, { a: { name: 'Alexiou', goals: 0, exclWon: 0, excl: 1, pens: 0 } });
+  assert.deepEqual(results[1].players, { a: { name: 'Alexiou', goals: 1, exclWon: 0, excl: 0, pens: 0 } });
   assert.equal(results[1].phaseId, 'p1');
-  assert.deepEqual(players, { a: { name: 'Alexiou', games: 1, goals: 1, excl: 0, pens: 0 } });
+  assert.deepEqual(players, { a: { name: 'Alexiou', games: 1, goals: 1, exclWon: 0, excl: 0, pens: 0 } });
 });
 
 test('recomputeSeason includes this client\'s queued writes', async () => {
