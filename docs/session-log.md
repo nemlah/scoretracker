@@ -1,5 +1,14 @@
 # Session log
 
+## 12/12/2026 - Exclusions won: branch ready, not merged (exclusion-won 0a69e2d)
+- Feature: a WON button on each player tile credits the man-up to the player who drew the exclusion; the stat shows per game and per season, like goals. Tile order GOAL, WON ┆ EXCL, PEN (attack apart from fouls).
+- Data: the existing `manUp` event gains an optional `playerId`; events of unknown types are kept in `game.otherEvents`. Mixed old/new cached files stay safe through namespace imports, `hasString` fallbacks and `?? []` guards.
+- Spec `docs/superpowers/specs/2026-12-12-exclusion-won-design.md`, plan `docs/superpowers/plans/2026-12-12-exclusion-won.md`.
+- Built by subagent-driven development: Codex gpt-6.3-astra high wrote tasks 1-5, 7, 8 and the final fix wave; Sonnet wrote task 6 (tile layout). Reviews: Sonnet/Opus on Codex code, Codex on Claude code, Opus final review (Gemini quota exhausted).
+- Final head 0a69e2d: unit 459/459, emulator 61/61, e2e 1192 passed / 2 WebKit home-new unlock timeouts; tracker-look WebKit x5 fails 1/195 at head vs 2/195 on main d7d5581, so no regression.
+- Follow-ups (deferred minors): no fallback for browsers without container queries (iOS < 16); stored `playerId: null` on `lastEvent`; T3/T4/T6/T8 test gaps; repo.js fallback comment; pre-existing excl timestamp tie.
+- Next: owner picks merge/PR/keep; merging to main and deploying follow the release routine.
+
 ## 27/11/2026 - Fix release deployed (main edb81b1)
 - **Shipped:** review findings A1–A5, M1–M3, M9 and cleanup C1–C2 (12 tasks + 5b), subagent-driven (sonnet implements, Codex reviews read-only). 39 commits ff-merged and pushed; Pages built edb81b1; SW cache `wp-shell-v7`.
 - **Key changes:**
