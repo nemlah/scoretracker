@@ -6,6 +6,7 @@ import { isTracked, replaySituations, situationCounts, SITUATION_REMIND_MS } fro
 import {
   eventLabel, goalCountLabel, periodLabel, scoreText, situationShort, t,
 } from '../../strings.js';
+import * as strings from '../../strings.js';
 import { h } from '../../ui/dom.js';
 import { createOverlay } from '../../ui/overlay.js';
 import { createEventsSheet } from './events.js';
@@ -20,6 +21,13 @@ const SITUATION_TICK_MS = 1000;
 const SITUATION_BUTTON = { none: 'manUpButton', manUp: 'manUpEndButton', manDown: 'manDownEndButton' };
 const SITUATION_TAP = { none: 'manUp', manUp: 'manUpEnd', manDown: 'manDownEnd' };
 const SITUATION_BAND = { manUp: 'situationManUp', manDown: 'situationManDown' };
+// The WON row. The inline style is the fallback for a stylesheet that does not know the grouped row (a phone can hold the
+// previous tracker.css): the four buttons then stay on one row. The new stylesheet sets --tile-won-cols itself.
+const WON_ROW_STYLE = 'grid-template-columns: var(--tile-won-cols, repeat(4, minmax(0, 1fr)))';
+
+// A string added in this release, read through the namespace so a strings.js from the previous release (served beside
+// this file) does not break the import: without the key the English text is used.
+const wonText = (key, fallback, params) => (strings.hasString?.(key) === true ? t(key, params) : fallback);
 
 // One tile per lineup player. Tiles are updated in place, never rebuilt: a snapshot that lands
 // between a finger going down and coming up must not swap the button out from under it.
@@ -37,7 +45,9 @@ function buildTile(player, ctx, onGoalieTap, host) {
   let field = null;
   let goalie = null;
   // The latest line this tile was updated with: the ⋯ sheet reads it when a button is tapped.
-  let current = { cap: player.cap, name: player.name, out: false, writable: false, inGoal: false };
+  let current = { cap: player.cap, name: player.name, out: false, writable: false, inGoal: false, canCredit: false };
+  // Read once per tile: a tapper from the previous release does not credit a man-up, so there is no WON then.
+  const credits = ctx.tapper?.creditsManUp === true;
   let more = null;
 
   function closeMore() { more?.sheet.close(); }
@@ -47,6 +57,7 @@ function buildTile(player, ctx, onGoalieTap, host) {
     more.name.textContent = current.name;
     more.inGoalBadge.hidden = !current.inGoal;
     more.panel.setAttribute('aria-label', t('moreSheetTitle', { cap: current.cap, name: current.name }));
+    more.wonButton.disabled = !current.canCredit;
   }
 
   function openMore(from) {
@@ -74,17 +85,21 @@ function buildTile(player, ctx, onGoalieTap, host) {
     // A snapshot may have put the goalie OUT, or taken control away, since the sheet opened:
     // the state is read at tap time, and the sheet closes either way.
     const choose = type => () => {
-      if (!current.out && current.writable) ctx.tapper.tap(type, player.playerId);
+      if (!current.out && current.writable && (type !== 'manUp' || (credits && current.canCredit))) ctx.tapper.tap(type, player.playerId);
       sheet.close();
     };
+    const wonButton = h('button', {
+      type: 'button', class: 'btn btn--won', 'data-testid': 'more-won', hidden: !credits, onclick: choose('manUp'),
+    }, wonText('wonButton', 'Won'));
     sheet.body.append(
-      h('div', { class: 'tile-actions more-actions' },
+      h('div', { class: credits ? 'tile-actions more-actions tile-actions--grouped' : 'tile-actions more-actions', ...(credits ? { style: WON_ROW_STYLE } : {}) },
         h('button', { type: 'button', class: 'btn btn--goal', 'data-testid': 'more-goal', onclick: choose('goal') }, t('goalButton')),
+        wonButton,
         h('button', { type: 'button', class: 'btn btn--excl', 'data-testid': 'more-excl', onclick: choose('excl') }, t('exclButton')),
         h('button', { type: 'button', class: 'btn btn--pen', 'data-testid': 'more-pen', onclick: choose('pen') }, t('penButton'))),
       cancel);
     host.append(sheet.el);
-    more = { sheet, panel, cap, name: title, inGoalBadge };
+    more = { sheet, panel, cap, name: title, inGoalBadge, wonButton };
     updateMore();
     sheet.open(from);
   }
@@ -139,6 +154,11 @@ function buildTile(player, ctx, onGoalieTap, host) {
       'aria-label': t('exclFor', { name: player.name }),
       onclick: () => ctx.tapper.tap('excl', player.playerId),
     }, t('exclButton'));
+    const wonButton = h('button', {
+      type: 'button', class: 'btn btn--won', 'data-testid': 'tile-won', hidden: !credits,
+      'aria-label': wonText('wonFor', `Exclusion won by ${player.name}`, { name: player.name }),
+      onclick: () => ctx.tapper.tap('manUp', player.playerId),
+    }, wonText('wonButton', 'Won'));
     const penButton = h('button', {
       type: 'button', class: 'btn btn--pen', 'data-testid': 'tile-pen',
       'aria-label': t('penFor', { name: player.name }),
@@ -148,8 +168,9 @@ function buildTile(player, ctx, onGoalieTap, host) {
       h('div', { class: 'tile-head' },
         badge, h('span', { class: 'tile-who' }, name, out),
         h('span', { class: 'tile-stats' }, h('span', { class: 'tile-count' }, goals, goalsLabel), soGoals, exclCount)),
-      h('div', { class: 'tile-actions' }, goalButton, exclButton, penButton));
-    field = { goals, goalsLabel, soGoals, goalButton, exclButton, penButton };
+      h('div', { class: credits ? 'tile-actions tile-actions--grouped' : 'tile-actions', ...(credits ? { style: WON_ROW_STYLE } : {}) },
+        goalButton, wonButton, exclButton, penButton));
+    field = { goals, goalsLabel, soGoals, goalButton, wonButton, exclButton, penButton };
   }
 
   return {
@@ -160,9 +181,9 @@ function buildTile(player, ctx, onGoalieTap, host) {
       more?.sheet.destroy();
       more = null;
     },
-    update(line, fouls, writable, goalieLine = null, inGoal = false, shootout = false, goalieLocked = false) {
+    update(line, fouls, writable, goalieLine = null, inGoal = false, shootout = false, goalieLocked = false, canCredit = false) {
       el.dataset.cap = line.cap;
-      current = { cap: line.cap, name: line.name, out: line.out, writable, inGoal };
+      current = { cap: line.cap, name: line.name, out: line.out, writable, inGoal, canCredit };
       badge.textContent = line.cap;
       badge.classList.toggle('cap--out', line.out);
       name.textContent = line.name;
@@ -186,6 +207,8 @@ function buildTile(player, ctx, onGoalieTap, host) {
         field.soGoals.hidden = line.soGoals === 0;
         field.soGoals.textContent = line.soGoals === 0 ? '' : t('penaltyGoals', { n: line.soGoals });
         field.goalButton.disabled = !writable || line.out;
+        // Disabled, not hidden, when the game is untracked or in the shootout: the row never changes shape.
+        field.wonButton.disabled = !writable || line.out || !canCredit;
         field.exclButton.disabled = !writable || line.out;
         field.penButton.disabled = !writable || line.out;
         return;
@@ -206,7 +229,7 @@ function buildTile(player, ctx, onGoalieTap, host) {
       goalie.saveButton.disabled = !writable || line.out || goalieLocked;
       goalie.penSaveButton.disabled = !writable || line.out || goalieLocked;
       goalie.inGoalButton.disabled = !writable || line.out || goalieLocked;
-      // ⋯ is Goal, Exclusion and Pen: disabled like Goal on a player tile. An open sheet closes.
+      // ⋯ is Goal, Won, Exclusion and Pen: disabled like Goal on a player tile. An open sheet closes.
       goalie.moreButton.disabled = !writable || line.out;
       if (!writable || line.out) closeMore();
       if (more) updateMore();
@@ -442,6 +465,8 @@ export function mount(root, ctx) {
     // The goalie tiles all have the same height, so a goalie change swaps them without moving any
     // field tile.
     const all = playerLines(current.lineup ?? [], events);
+    // A man-up is credited only in a tracked game, in a quarter (the same rule as the dock button).
+    const canCredit = isTracked(current) && [1, 2, 3, 4].includes(current.period);
     const foulsByPlayer = new Map();
     // Older events can be edited after later ones have landed. Keep the replay order, with array
     // order breaking ties just as it does in the model's foul-out calculation.
@@ -470,12 +495,14 @@ export function mount(root, ctx) {
         tiles.set(line.playerId, tile);
       }
       tile.update(line, foulsByPlayer.get(line.playerId) ?? [], writable, stats?.goalies.find(entry => entry.playerId === line.playerId),
-        stats?.inGoal === line.playerId, current.period === 'SO', goalieLocked);
+        stats?.inGoal === line.playerId, current.period === 'SO', goalieLocked, canCredit);
       // Only move a tile that is out of place, so unchanged tiles keep their DOM identity.
       if (tileList.children[index] !== tile.el) tileList.insertBefore(tile.el, tileList.children[index] ?? null);
     });
 
-    const last = lastEvent(events);
+    // Undo removes the newest event of any type, including types this release does not know (otherEvents). A tapper from
+    // the previous release removes from `events` only, so the label follows what it will remove.
+    const last = lastEvent(ctx.tapper?.creditsManUp === true ? [...events, ...(current.otherEvents ?? [])] : events);
     undo.textContent = last === null ? t('undoNothing') : t('undo', {
       label: eventLabel(last, current.lineup ?? []),
       period: periodLabel(last.period),
