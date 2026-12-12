@@ -381,7 +381,11 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
       parts.select.value = wanted;
       parts.shown = wanted;
     }
-    parts.select.setAttribute('aria-label', won ? wonPlayer : t('scorerFor', { label: `${text} (${periodLabel(event.period)})` }));
+    const label = `${text} (${periodLabel(event.period)})`;
+    const name = won
+      ? (strings.hasString?.('evWonPlayerFor') === true ? t('evWonPlayerFor', { label }) : wonPlayer)
+      : t('scorerFor', { label });
+    parts.select.setAttribute('aria-label', name);
     parts.select.disabled = !writable;
   }
 

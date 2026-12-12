@@ -737,6 +737,22 @@ test('a live row editor keeps its select, focus and options through Firestore sn
   await expect(picker).toBeHidden();
 });
 
+test('man-up player pickers have distinct accessible names for Q1 and Q3', async ({ page }) => {
+  const now = Date.now();
+  await openSeeded(page, {
+    period: 3, situations: true, events: [
+      { id: 'm1', type: 'manUp', period: 1, ts: now - 2000 },
+      { id: 'm3', type: 'manUp', period: 3, ts: now - 1000 },
+    ],
+  });
+  await openEvents(page);
+  for (const period of [1, 3]) {
+    const row = sheet(page).locator(`[data-event-id="m${period}"]`);
+    await editEvent(row);
+    await expect(row.getByTestId('ev-won')).toHaveAccessibleName(`Exclusion won by, Man-up (Q${period})`);
+  }
+});
+
 test('credit a man-up from the Events sheet', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const name = 'Παπαδημητρόπουλος';
@@ -749,13 +765,13 @@ test('credit a man-up from the Events sheet', async ({ page }) => {
   const row = sheet(page).getByTestId('ev-row');
   await editEvent(row);
   const picker = row.getByTestId('ev-won');
-  await expect(picker).toHaveAccessibleName('Exclusion won by');
   await expect(picker.locator('option')).toHaveText(['No player', '#5 Alexiou', `#13 ${name}`]);
   await expect(picker).toHaveValue('');
   const eventsOf = async () => (await get('games/g1')).events;
   await picker.selectOption('p2');
   await expect.poll(eventsOf).toEqual([{ ...start, playerId: 'p2' }]);
   await expect(row.locator('.ev-label')).toHaveText(`Exclusion won · #13 ${name}`);
+  await expect(picker).toHaveAccessibleName(`Exclusion won by, Exclusion won · #13 ${name} (Q1)`);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect.poll(() => sheet(page).locator('.ev-history').evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(360);
 
