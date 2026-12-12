@@ -17,6 +17,15 @@ const STRINGS = {
   penPip: 'P',
   penNamed: 'Penalty foul · #{cap} {name}',
   tileFoulsAria: 'Exclusions: {excl}, penalty fouls: {pens}',
+  wonButton: 'Won',
+  wonFor: 'Exclusion won by {name}',
+  exclWonNamed: 'Exclusion won · #{cap} {name}',
+  otherEvent: 'Other event',
+  colWon: 'Won',
+  tlExclWonSr: 'Exclusion won',
+  tlWonIcon: 'W',
+  evWonPlayer: 'Exclusion won by',
+  evNoPlayer: 'No player',
   manUpButton: 'Man-up',
   manUpEndButton: 'End man-up · no goal',
   manDownEndButton: 'End man-down · stopped',
@@ -416,15 +425,16 @@ export function periodLabel(period) {
 }
 
 export function eventLabel(event, lineup) {
+  const knownTypes = ['goal', 'excl', 'pen', 'oppGoal', 'manUp', 'manUpEnd', 'manDownEnd', 'save', 'penSave', 'gkIn'];
+  if (!knownTypes.includes(event.type)) return t('otherEvent');
   if (event.type === 'oppGoal') return t('oppGoal');
-  if (['manUp', 'manUpEnd', 'manDownEnd'].includes(event.type)) return t(`${event.type}Event`);
+  if (event.type === 'manUp' && event.playerId == null) return t('manUpEvent');
+  if (['manUpEnd', 'manDownEnd'].includes(event.type)) return t(`${event.type}Event`);
   if (event.type === 'goal' && event.playerId == null) return t('goalUnknown');
   const player = lineup.find(entry => entry.playerId === event.playerId);
   if (!player) return t('unknownPlayer');
-  if (['save', 'penSave', 'gkIn'].includes(event.type)) {
-    return t(`${event.type}Named`, { cap: player.cap, name: player.name });
-  }
-  return t(event.type === 'goal' ? 'goalNamed' : event.type === 'pen' ? 'penNamed' : 'exclNamed', { cap: player.cap, name: player.name });
+  const key = event.type === 'manUp' ? 'exclWonNamed' : `${event.type}Named`;
+  return t(key, { cap: player.cap, name: player.name });
 }
 
 export function timelineEntry(event, lineup, opponent, out = false) {
