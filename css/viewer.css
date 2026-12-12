@@ -361,6 +361,7 @@ th {
   padding: 0 0 0.25rem;
 }
 th.num, td.num { text-align: right; width: 3rem; white-space: nowrap; }
+.foul-start { border-left: 1px solid var(--v-line-strong); }
 td { padding: 0.5rem 0; border-top: 1px solid var(--line); vertical-align: middle; }
 td.num { font: 700 1.25rem/1.2 var(--font-num); font-variant-numeric: tabular-nums; }
 .who { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.75rem; overflow-wrap: anywhere; }
@@ -374,6 +375,10 @@ td.num { font: 700 1.25rem/1.2 var(--font-num); font-variant-numeric: tabular-nu
 .panel-card th { padding-top: 0.375rem; }
 .panel-card td { padding-block: 0.375rem; }
 .panel-card td:first-child { width: 100%; max-width: 0; }
+/* Leave room for the cap and name beside the attack and foul columns on small phones. */
+@media (max-width: 400px) {
+  table.players .num { width: auto; padding-inline: 0.25rem; }
+}
 .panel-card .who { flex-wrap: nowrap; gap: 0.625rem; overflow-wrap: normal; }
 .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-card .out-label, .panel-card .in-goal { flex: none; }
@@ -578,6 +583,7 @@ table.goalies td:first-child { overflow-wrap: anywhere; }
 .tl-mid > .tl-icon--goal { border: 1px solid var(--v-line-strong); }
 .tl-row--us .tl-mid > .tl-icon--goal { border-color: var(--v-board-line); background: var(--v-board); color: var(--v-led); }
 .tl-mid > .tl-icon--save { border: 1px solid var(--v-line-strong); color: var(--v-muted); }
+.tl-mid > .tl-icon--won { background: var(--v-up); color: var(--v-board-ink); }
 .tl-mid > .tl-icon--excl { background: var(--v-excl); color: var(--v-board-ink); }
 .tl-mid > .tl-icon--pen { background: var(--v-pen); color: var(--v-board-ink); }
 
