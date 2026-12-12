@@ -728,14 +728,17 @@ function capBadge(cap, out) {
 const panelBlock = (heading, ...content) => h('section', { class: 'panel-block' },
   h('h2', {}, heading), h('div', { class: 'panel-card' }, ...content));
 
+const colWon = strings.hasString?.('colWon') === true ? t('colWon') : 'Won';
+
 function playersSection(lines) {
   if (!lines.length) return '';
   return panelBlock(t('playersHeading'),
-    h('table', { 'aria-label': t('playersHeading') },
+    h('table', { class: 'players', 'aria-label': t('playersHeading') },
       h('thead', {}, h('tr', {},
         h('th', { scope: 'col' }, t('colPlayer')),
         h('th', { scope: 'col', class: 'num' }, t('colGoals')),
-        h('th', { scope: 'col', class: 'num' }, t('colExcl')),
+        h('th', { scope: 'col', class: 'num' }, colWon),
+        h('th', { scope: 'col', class: 'num foul-start' }, t('colExcl')),
         h('th', { scope: 'col', class: 'num' }, t('colPen')))),
       h('tbody', {}, lines.map(line => h('tr', { 'data-testid': 'player-row', 'data-cap': line.cap },
         h('td', {}, h('span', { class: 'who' },
@@ -745,7 +748,8 @@ function playersSection(lines) {
         h('td', { class: 'num' },
           h('span', { 'data-testid': 'player-goals' }, line.goals),
           line.soGoals ? h('span', { class: 'pen' }, t('penaltyGoals', { n: line.soGoals })) : null),
-        h('td', { class: 'num', 'data-testid': 'player-excl' }, line.excl),
+        h('td', { class: 'num', 'data-testid': 'player-won' }, line.exclWon ?? 0),
+        h('td', { class: 'num foul-start', 'data-testid': 'player-excl' }, line.excl),
         h('td', { class: 'num', 'data-testid': 'player-pen' }, line.pens ?? 0))))));
 }
 
@@ -797,7 +801,7 @@ const EVENT_ICONS = {
 // The timeline: the date and its order, then one card. Our events sit left of a centre line and theirs right;
 // a goal puts the running score on the line, any other event its icon, and each quarter has a marker.
 function timelinePanel(game) {
-  const groups = timelineRows(game.events);
+  const groups = model.timelineRowsWithCredits?.(game.events) ?? timelineRows(game.events);
   const manUpGoals = manUpGoalIds(game);
   const outIds = foulOutIds(game.events);
   const date = typeof game.date === 'string' ? formatDate(game.date) : null;
@@ -830,8 +834,10 @@ function timelineName(event, game) {
 // The icon box in a row's centre. The glyph stands in until icons.js is in, and for good if it never is.
 function timelineIcon(event, glyph) {
   const kind = EVENT_ICONS[event.type] ?? null;
+  // Won has a colour but no stroke icon. Keep its letter when icons.js loads.
+  const style = event.type === 'manUp' ? 'won' : kind;
   const box = h('span', {
-    class: kind ? `tl-icon tl-icon--${kind}` : 'tl-icon', 'data-testid': 'tl-icon', 'aria-hidden': 'true',
+    class: style ? `tl-icon tl-icon--${style}` : 'tl-icon', 'data-testid': 'tl-icon', 'aria-hidden': 'true',
   }, glyph);
   if (kind && state.iconsStatus === 'ready') {
     try {
@@ -844,7 +850,13 @@ function timelineIcon(event, glyph) {
 }
 
 function timelineItem(event, game, manUpGoals, out) {
-  const entry = timelineEntry(event, game.lineup, game.opponent, out);
+  // Only credited starts reach the timeline. Older timelineEntry versions label them as fouls.
+  const won = event.type === 'manUp';
+  const entry = won ? {
+    side: 'us',
+    sr: strings.hasString?.('tlExclWonSr') === true ? t('tlExclWonSr') : 'Exclusion won',
+    icon: strings.hasString?.('tlWonIcon') === true ? t('tlWonIcon') : 'W',
+  } : timelineEntry(event, game.lineup, game.opponent, out);
   const theirs = entry.side === 'them';
   const tagged = event.type === 'goal' && manUpGoals.has(event.id);
   const { score } = event;
@@ -854,7 +866,7 @@ function timelineItem(event, game, manUpGoals, out) {
     // the event and the score still read as separate lines.
     h('div', { class: 'tl-name', 'data-testid': 'tl-name' }, timelineName(event, game)),
     h('div', { class: 'tl-what' },
-      h('span', { class: 'tl-what-text' },
+      h('span', { class: 'tl-what-text', 'data-testid': won ? 'tl-won' : null },
         EVENT_LINES[event.type] ? t(EVENT_LINES[event.type]) : entry.sr,
         out ? [' ', h('span', { class: 'tl-out', 'data-testid': 'tl-out' }, t('tlOutTag'))] : null),
       // The space is a text node: between flex items it takes no room, without the row rules it separates the tag.
@@ -1114,18 +1126,20 @@ function seasonGoaliesTable(goalies, caps) {
 }
 
 function totalsTable(players, caps) {
-  return h('table', { 'aria-label': t('totalsHeading') },
+  return h('table', { class: 'players', 'aria-label': t('totalsHeading') },
     h('thead', {}, h('tr', {},
       h('th', { scope: 'col' }, t('colPlayer')),
       h('th', { scope: 'col', class: 'num' }, t('colGames')),
       h('th', { scope: 'col', class: 'num' }, t('colGoals')),
-      h('th', { scope: 'col', class: 'num' }, t('colExcl')),
+      h('th', { scope: 'col', class: 'num' }, colWon),
+      h('th', { scope: 'col', class: 'num foul-start' }, t('colExcl')),
       h('th', { scope: 'col', class: 'num' }, t('colPen')))),
     h('tbody', {}, players.map(player => h('tr', { 'data-testid': 'season-row' },
       h('td', {}, seasonWho(player, caps)),
       h('td', { class: 'num' }, player.games),
       h('td', { class: 'num' }, player.goals),
-      h('td', { class: 'num' }, player.excl),
+      h('td', { class: 'num', 'data-testid': 'season-won' }, player.exclWon ?? 0),
+      h('td', { class: 'num foul-start' }, player.excl),
       h('td', { class: 'num', 'data-testid': 'season-pen' }, player.pens ?? 0)))));
 }
 
