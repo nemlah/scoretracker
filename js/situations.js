@@ -88,6 +88,15 @@ export function manUpSwitch(game, goalId, on, id = crypto.randomUUID()) {
     && situation.outcome === 'scored' && situation.closedBy === goalId);
   if (on === Boolean(scored)) return null;
 
+  // Removing an event can make a previously ignored start or end take its place.
+  function checkedChange(op, event) {
+    const events = op === 'add'
+      ? [...game.events, event]
+      : game.events.filter(e => e.id !== event.id);
+    if (manUpGoalIds({ ...game, events }).has(goalId) !== on) return null;
+    return { op, event };
+  }
+
   const inWindow = game.events.filter(event => event.period === goal.period
     && (event.type === 'manUp' || event.type === 'manUpEnd')
     && goal.ts - 1 <= event.ts && event.ts < goal.ts)
@@ -96,18 +105,15 @@ export function manUpSwitch(game, goalId, on, id = crypto.randomUUID()) {
     // Only an end that really closed a man-up is undone; an orphan end (its start was deleted) stays.
     const end = inWindow.find(event => event.type === 'manUpEnd'
       && closed.some(situation => situation.kind === 'manUp' && situation.closedBy === event.id));
-    if (end) return { op: 'remove', event: end };
+    if (end) return checkedChange('remove', end);
   } else {
     const start = inWindow.find(event => event.id === scored.startId);
-    if (start && start.playerId == null) return { op: 'remove', event: start };
+    if (start && start.playerId == null) return checkedChange('remove', start);
   }
 
   // A credit edit can reorder tied events, so refuse if rounding leaves no gap.
   const latest = inWindow[0]?.ts;
   const ts = latest == null ? goal.ts - 1 : (latest + goal.ts) / 2;
   if (!(ts < goal.ts) || (latest != null && !(latest < ts))) return null;
-  return {
-    op: 'add',
-    event: { id, type: on ? 'manUp' : 'manUpEnd', period: goal.period, ts },
-  };
+  return checkedChange('add', { id, type: on ? 'manUp' : 'manUpEnd', period: goal.period, ts });
 }
