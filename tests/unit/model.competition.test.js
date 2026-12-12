@@ -150,7 +150,7 @@ test('gameResult carries competition ids without per-game lines', () => {
 
 test('aggregateSeason keeps friendly results while excluding their players, goalies and situations', () => {
   const season = model.aggregateSeason([leagueFinal, friendlyFinal], roster);
-  assert.deepEqual(season.players.p5, { name: 'Scorer', games: 1, goals: 2, excl: 0, pens: 0 });
+  assert.deepEqual(season.players.p5, { name: 'Scorer', games: 1, goals: 2, exclWon: 0, excl: 0, pens: 0 });
   assert.deepEqual(season.goalies.g1, { name: 'Keeper', games: 1, saves: 1, penSaves: 0, goalsAgainst: 0 });
   assert.deepEqual(season.situations, { manUp: { played: 1, scored: 1 }, manDown: { played: 0, stopped: 0 } });
   assert.deepEqual(season.results.map(({ gameId, competition, us }) => ({ gameId, competition, us })), [

@@ -68,8 +68,8 @@ test('sumLines counts each player only for rows that include them', () => {
   ];
   assert.deepEqual(model.sumLines(rows), {
     players: {
-      a: { name: 'Alexiou', games: 2, goals: 3, excl: 1, pens: 1 },
-      b: { name: 'Guest', games: 1, goals: 0, excl: 0, pens: 0 },
+      a: { name: 'Alexiou', games: 2, goals: 3, exclWon: 0, excl: 1, pens: 1 },
+      b: { name: 'Guest', games: 1, goals: 0, exclWon: 0, excl: 0, pens: 0 },
     },
     goalies: {},
   });

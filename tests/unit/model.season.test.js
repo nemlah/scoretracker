@@ -109,8 +109,8 @@ test('seasonRow adds exact player and goalie lines using current names', () => {
   assert.deepEqual(m.seasonRow(leagueFinal, names), {
     ...m.gameResult(leagueFinal),
     players: {
-      a: { name: 'Alexiou', goals: 2, excl: 1, pens: 0 },
-      g1: { name: 'Current keeper', goals: 0, excl: 0, pens: 0 },
+      a: { name: 'Alexiou', goals: 2, exclWon: 0, excl: 1, pens: 0 },
+      g1: { name: 'Current keeper', goals: 0, exclWon: 0, excl: 0, pens: 0 },
     },
     goalies: {
       g1: { name: 'Current keeper', games: 1, saves: 1, penSaves: 0, goalsAgainst: 1 },
@@ -140,8 +140,8 @@ test('aggregateSeason totals equal the sum of counted result lines and the expec
   };
   const { results, players, goalies } = m.aggregateSeason([leagueFinal, friendly, tournament], roster);
   const expectedPlayers = {
-    a: { name: 'Alexiou', games: 2, goals: 3, excl: 1, pens: 1 },
-    g1: { name: 'Newer keeper', games: 2, goals: 0, excl: 0, pens: 0 },
+    a: { name: 'Alexiou', games: 2, goals: 3, exclWon: 0, excl: 1, pens: 1 },
+    g1: { name: 'Newer keeper', games: 2, goals: 0, exclWon: 0, excl: 0, pens: 0 },
   };
   const expectedGoalies = {
     g1: { name: 'Newer keeper', games: 2, saves: 1, penSaves: 1, goalsAgainst: 1 },
@@ -164,9 +164,9 @@ test('aggregateSeason: final only, roster names, games played, no shootout goals
   const s = m.aggregateSeason(games, roster);
   assert.deepEqual(s.goalies, {});
   assert.deepEqual(s.players, {
-    a: { name:'Alexiou', games:2, goals:2, excl:0, pens:0 },
-    b: { name:'Papadakis', games:1, goals:0, excl:1, pens:1 },
-    q: { name:'Guest', games:1, goals:0, excl:0, pens:0 },
+    a: { name:'Alexiou', games:2, goals:2, exclWon: 0, excl:0, pens:0 },
+    b: { name:'Papadakis', games:1, goals:0, exclWon: 0, excl:1, pens:1 },
+    q: { name:'Guest', games:1, goals:0, exclWon: 0, excl:0, pens:0 },
   });
   assert.deepEqual(s.results.map(r => r.gameId), ['g2', 'g1']);
   assert.deepEqual(s.results.map(({ excl, pens, quarters }) => ({ excl, pens, quarters })), [
