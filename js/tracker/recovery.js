@@ -20,7 +20,7 @@ export function createRecovery({ repo, journal, tapper, stats, watchedIds, snaps
     try {
       const game = await repo.readGameFromServer(gameId);
       if (game === null) journal.markGone(gameId);
-      else journal.reconcile(gameId, game.events ?? []);
+      else journal.reconcile(gameId, [...(game.events ?? []), ...(game.otherEvents ?? [])]);
     } catch {
       // Offline or unreachable: the entries stay pending and a later check settles them.
     } finally {
