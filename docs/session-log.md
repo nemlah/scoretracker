@@ -1,5 +1,12 @@
 # Session log
 
+## 12/12/2026 - Exclusions won deployed (main 3d78ca4)
+- **Shipped:** the WON tile and the per-player "exclusions won" stat (per game and per season, viewer Players column "Won"). 25 commits ff-merged and pushed (d7d5581..3d78ca4); Pages built 3d78ca4. SW cache unchanged (`wp-shell-v7`): no new files, mixed-cache guards instead.
+- **Pre-deploy:** no live game (0 of 5 games live).
+- **Live check (headless Chromium):** viewer shows results; its Players table reads PLAYER | GAMES | GOALS | WON | EXCL. | PEN.; the tracker reaches the unlock screen; no console errors.
+- **Owner action:** open the tracker and viewer once on Wi-Fi on every phone before the next game.
+- **Where we left off:** deferred minors are listed in the entry below; the multi-club design (27/11 entry) is still open.
+
 ## 12/12/2026 - Exclusions won: branch ready, not merged (exclusion-won 0a69e2d)
 - Feature: a WON button on each player tile credits the man-up to the player who drew the exclusion; the stat shows per game and per season, like goals. Tile order GOAL, WON ┆ EXCL, PEN (attack apart from fouls).
 - Data: the existing `manUp` event gains an optional `playerId`; events of unknown types are kept in `game.otherEvents`. Mixed old/new cached files stay safe through namespace imports, `hasString` fallbacks and `?? []` guards.
