@@ -184,8 +184,22 @@ export function makeEvent(type, period, playerId = null, now = Date.now(), id = 
   return event;
 }
 
+export function splitEvents(events) {
+  const known = [];
+  const other = [];
+  for (const event of events) {
+    if (event === null || typeof event !== 'object') continue;
+    if (EVENT_TYPES.includes(event.type)) known.push(event);
+    else other.push(event);
+  }
+  return { known, other };
+}
+
 export function withPlayer(event, playerId) {
-  return makeEvent(event.type, event.period, playerId, event.ts, event.id);
+  const copy = { ...event };
+  if (playerId != null) copy.playerId = playerId;
+  else delete copy.playerId;
+  return copy;
 }
 
 export function deriveScore(events) {
@@ -201,6 +215,10 @@ export function hasShootout(period, events) {
   return period === 'SO' || events.some(event => event.period === 'SO');
 }
 
+function isCreditedManUp(event) {
+  return event.type === 'manUp' && typeof event.playerId === 'string' && [1, 2, 3, 4].includes(event.period);
+}
+
 export function playerLines(lineup, events) {
   return lineup.map(player => {
     const ownEvents = events.filter(event => event.playerId === player.playerId);
@@ -210,6 +228,7 @@ export function playerLines(lineup, events) {
       ...player,
       goals: ownEvents.filter(event => event.type === 'goal' && event.period !== 'SO').length,
       soGoals: ownEvents.filter(event => event.type === 'goal' && event.period === 'SO').length,
+      exclWon: ownEvents.filter(isCreditedManUp).length,
       excl,
       pens,
       out: excl + pens >= EXCL_LIMIT,
@@ -217,14 +236,14 @@ export function playerLines(lineup, events) {
   }).sort((a, b) => a.cap - b.cap);
 }
 
-// Lines with something to show: at least one goal (regular or shootout) or foul.
+// Lines with something to show: a goal (regular or shootout), exclusion won or foul.
 export function scoringLines(lines) {
-  return lines.filter(line => line.goals + line.soGoals + line.excl + line.pens > 0);
+  return lines.filter(line => line.goals + line.soGoals + line.excl + line.pens + (line.exclWon ?? 0) > 0);
 }
 
 export function lastEvent(events) {
   const latest = events.reduce((last, event) => !last || event.ts >= last.ts ? event : last, null);
-  return latest === null ? null : withPlayer(latest, latest.playerId);
+  return latest === null ? null : { ...latest };
 }
 
 // Stable sorting preserves array order when timestamps tie, without mutating events.
@@ -257,18 +276,32 @@ export function uniqueEvents(events) {
   return keep.length === events.length ? events : keep;
 }
 
-export function timeline(events) {
+function inTimeline(event) {
+  return !SITUATION_TYPES.includes(event.type) && event.type !== 'gkIn';
+}
+
+function buildTimeline(events, include) {
   return [...PERIODS].reverse().flatMap(period => {
-    const entries = events.filter(event => event.period === period
-      && !SITUATION_TYPES.includes(event.type) && event.type !== 'gkIn')
-      .map(event => withPlayer(event, event.playerId))
+    const entries = events.filter(event => event.period === period && include(event))
+      .map(event => ({ ...event }))
       .reverse().sort((a, b) => b.ts - a.ts);
     return entries.length ? [{ period, events: entries }] : [];
   });
 }
 
+export function timeline(events) {
+  return buildTimeline(events, inTimeline);
+}
+
 export function timelineRows(events) {
-  const rows = timeline(events);
+  return scoreTimeline(timeline(events));
+}
+
+export function timelineRowsWithCredits(events) {
+  return scoreTimeline(buildTimeline(events, event => inTimeline(event) || isCreditedManUp(event)));
+}
+
+function scoreTimeline(rows) {
   const regulationScore = { us: 0, them: 0 };
   // Walk the display order backwards to score by period, timestamp and original array order.
   for (let i = rows.length - 1; i >= 0; i--) {
@@ -411,8 +444,8 @@ export function resultOutcome(result) {
 
 export function seasonRow(game, names) {
   const lineup = game.lineup ?? [];
-  const players = playerLines(lineup, game.events).map(({ playerId, name, goals, excl, pens }) => [
-    playerId, { name: names.get(playerId) ?? name, goals, excl, pens },
+  const players = playerLines(lineup, game.events).map(({ playerId, name, goals, exclWon, excl, pens }) => [
+    playerId, { name: names.get(playerId) ?? name, goals, exclWon, excl, pens },
   ]);
   const lineupGoalies = new Set(lineup.filter(player => player.goalie === true).map(player => player.playerId));
   const goalieLines = goalieStats({ ...game, lineup })?.goalies ?? [];
@@ -426,10 +459,11 @@ export function sumLines(rows) {
   const players = new Map();
   const goalies = new Map();
   for (const row of rows) {
-    for (const [id, { name, goals, excl, pens }] of Object.entries(row.players ?? {})) {
-      const total = players.get(id) ?? { name, games: 0, goals: 0, excl: 0, pens: 0 };
+    for (const [id, { name, goals, exclWon, excl, pens }] of Object.entries(row.players ?? {})) {
+      const total = players.get(id) ?? { name, games: 0, goals: 0, exclWon: 0, excl: 0, pens: 0 };
       total.games++;
       total.goals += goals;
+      total.exclWon += exclWon ?? 0;
       total.excl += excl;
       total.pens += pens;
       players.set(id, total);

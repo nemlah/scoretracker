@@ -34,8 +34,8 @@ test('playerLines: per-player counts, sorted by cap, OUT at 3 exclusions', () =>
   const lineup = [{ playerId:'a', name:'Alexiou', cap:5 }, { playerId:'b', name:'Papadakis', cap:2 }];
   const events = [ev('goal',1,'a',1), ev('goal','SO','a',2), ev('excl',1,'b',3), ev('excl',2,'b',4), ev('excl',3,'b',5), ev('goal',2,null,6)];
   assert.deepEqual(m.playerLines(lineup, events), [
-    { playerId:'b', name:'Papadakis', cap:2, goals:0, soGoals:0, excl:3, pens:0, out:true },
-    { playerId:'a', name:'Alexiou',   cap:5, goals:1, soGoals:1, excl:0, pens:0, out:false },
+    { playerId:'b', name:'Papadakis', cap:2, goals:0, soGoals:0, exclWon: 0, excl:3, pens:0, out:true },
+    { playerId:'a', name:'Alexiou',   cap:5, goals:1, soGoals:1, exclWon: 0, excl:0, pens:0, out:false },
   ]);
 });
 test('scoringLines keeps only players with a goal, shootout goal or exclusion, in order', () => {
@@ -123,7 +123,7 @@ test('playerLines counts penalty fouls toward OUT', () => {
   const lineup = [{ playerId: 'p1', name: 'Alexiou', cap: 5 }];
   const events = [ev('excl', 1, 'p1', 1), ev('excl', 2, 'p1', 2), ev('pen', 3, 'p1', 3)];
   assert.deepEqual(m.playerLines(lineup, events), [
-    { ...lineup[0], goals: 0, soGoals: 0, excl: 2, pens: 1, out: true },
+    { ...lineup[0], goals: 0, soGoals: 0, exclWon: 0, excl: 2, pens: 1, out: true },
   ]);
   assert.equal(m.playerLines(lineup, events.slice(0, 2))[0].out, false);
   assert.equal(m.playerLines(lineup, [...events, ev('pen', 4, 'p1', 4)])[0].out, true);
