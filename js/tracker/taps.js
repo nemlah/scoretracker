@@ -40,11 +40,14 @@ export function createTapper({
   function tap(type, playerId = null) {
     const game = liveGame();
     if (game === null) return null;
+    const creditedManUp = type === 'manUp' && playerId !== null;
     if (SITUATION_TYPES.includes(type)) {
       if (!isTracked(game) || ![1, 2, 3, 4].includes(game.period)) return null;
-      const { open } = replaySituations(game);
-      if (type === 'manUp' ? open !== null
-        : open?.kind !== (type === 'manUpEnd' ? 'manUp' : 'manDown')) return null;
+      if (!creditedManUp) {
+        const { open } = replaySituations(game);
+        if (type === 'manUp' ? open !== null
+          : open?.kind !== (type === 'manUpEnd' ? 'manUp' : 'manDown')) return null;
+      }
     }
     const isGoalieTap = ['save', 'penSave', 'gkIn'].includes(type);
     if (isGoalieTap) {
@@ -55,7 +58,7 @@ export function createTapper({
       if (type === 'gkIn' && goalieStats({ ...game, events: game.events ?? [] })?.inGoal === playerId) return null;
     }
     if (type === 'pen' && playerId === null) return null;
-    if (type === 'goal' || type === 'excl' || type === 'pen' || isGoalieTap) {
+    if (type === 'goal' || type === 'excl' || type === 'pen' || isGoalieTap || creditedManUp) {
       if (playerId !== null) {
         const line = playerLines(game.lineup, game.events ?? []).find(entry => entry.playerId === playerId);
         if (!line || line.out) return null;
@@ -73,12 +76,14 @@ export function createTapper({
     return event;
   }
 
+  const allEvents = game => [...(game.events ?? []), ...(game.otherEvents ?? [])];
+
   function undo() {
     const game = liveGame();
     if (game === null) return null;
     // A tap that reaches here is never ignored. The view disables the button briefly after an
     // Undo, so an accidental double tap is visibly refused rather than silently dropped.
-    const event = lastEvent(game.events ?? []);
+    const event = lastEvent(allEvents(game));
     if (event === null) return null;
     lastTap = null;
     journal.record(game.id, 'remove', event);
@@ -92,7 +97,7 @@ export function createTapper({
   // the game's latest snapshot when it is not the one this tapper watches.
   function retryFailed(gameId, current = getGame()) {
     if (!isActive()) return;
-    const known = current?.id === gameId ? (current.events ?? []) : null;
+    const known = current?.id === gameId ? allEvents(current) : null;
     const sent = [];
     const groups = new Map();
     for (const entry of journal.failed(gameId)) {
@@ -130,5 +135,5 @@ export function createTapper({
     for (const entry of journal.failed(gameId)) journal.discard(entry.id);
   }
 
-  return { tap, undo, retryFailed, discardFailed };
+  return { tap, undo, retryFailed, discardFailed, creditsManUp: true };
 }

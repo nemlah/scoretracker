@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createJournal } from '../../js/journal.js';
 import { createTapper } from '../../js/tracker/taps.js';
 import { deriveScore, makeEvent } from '../../js/model.js';
+import { replaySituations } from '../../js/situations.js';
 
 const lineup = [
   { playerId: 'p2', name: 'Papadakis', cap: 2 },
@@ -464,19 +465,19 @@ test('situation taps are refused on an untracked game and in the shootout', () =
   }
 });
 
-test('manUp is refused while a man-up or man-down is open; manUpEnd only while a man-up is open; manDownEnd only while a man-down is open', () => {
+test('uncredited manUp is refused while a man-up or man-down is open; manUpEnd only while a man-up is open; manDownEnd only while a man-down is open', () => {
   for (const period of [1, 2, 3, 4]) {
     for (const start of [null, 'manUp', 'excl']) {
       for (const type of ['manUp', 'manUpEnd', 'manDownEnd']) {
         const { tapper, calls, vibrations, state } = setup({ now: () => 100 });
         Object.assign(state.game, { situations: true, period, events: start ? [makeEvent(start, period, start === 'excl' ? 'p2' : null, 1, 'start')] : [] });
         const accepted = type === (start === null ? 'manUp' : start === 'manUp' ? 'manUpEnd' : 'manDownEnd');
-        const event = tapper.tap(type, 'p2');
+        const event = type === 'manUp' ? tapper.tap(type) : tapper.tap(type, 'p2');
         if (accepted) {
           assert.deepEqual(event, { id: event.id, type, period, ts: 100 });
           assert.deepEqual(names(calls), ['journal.record', 'repo.addEvent']);
           assert.deepEqual(vibrations, [30]);
-          assert.equal(tapper.tap(type, 'p5'), null);
+          assert.equal(type === 'manUp' ? tapper.tap(type) : tapper.tap(type, 'p5'), null);
           assert.equal(calls.length, 2);
         } else {
           assert.equal(event, null);
@@ -486,6 +487,123 @@ test('manUp is refused while a man-up or man-down is open; manUpEnd only while a
       }
     }
   }
+});
+
+function trackedGame(events = []) {
+  return {
+    id: 'g1', status: 'live', situations: true, period: 2, events,
+    lineup: [{ playerId: 'a', name: 'Alexiou', cap: 5 }, lineup[0]],
+  };
+}
+
+test('WON writes a credited manUp when nothing is open', () => {
+  const game = trackedGame();
+  const { tapper, calls } = setup({ game, now: () => 1234 });
+  const event = tapper.tap('manUp', 'a');
+  assert.deepEqual(event, { id: event.id, type: 'manUp', period: 2, ts: 1234, playerId: 'a' });
+  assert.deepEqual(calls, [
+    ['journal.record', 'g1', 'add', event], ['repo.addEvent', 'g1', event],
+  ]);
+});
+
+test('WON during a man-down writes the credited manUp; the replay closes the man-down as stopped', () => {
+  const game = trackedGame([makeEvent('excl', 2, 'p2', 1, 'down')]);
+  const { tapper, calls } = setup({ game, now: () => 100 });
+  const event = tapper.tap('manUp', 'a');
+  assert.equal(event?.playerId, 'a');
+  assert.deepEqual(calls[1], ['repo.addEvent', 'g1', event]);
+  game.events.push(event);
+  const { closed, open } = replaySituations(game);
+  assert.equal(closed[0].outcome, 'stopped');
+  assert.equal(closed[0].closedBy, event.id);
+  assert.equal(open.kind, 'manUp');
+  assert.equal(open.startId, event.id);
+});
+
+test('WON during a man-up writes another credited manUp', () => {
+  const game = trackedGame([makeEvent('manUp', 2, 'p2', 1, 'up')]);
+  const { tapper, calls } = setup({ game, now: () => 100 });
+  const event = tapper.tap('manUp', 'a');
+  assert.deepEqual(calls[1], ['repo.addEvent', 'g1', { id: event?.id, type: 'manUp', period: 2, ts: 100, playerId: 'a' }]);
+  game.events.push(event);
+  assert.equal(replaySituations(game).open.startId, 'up');
+});
+
+test('the uncredited MAN-UP is still refused while anything is open', () => {
+  for (const type of ['manUp', 'excl']) {
+    const game = trackedGame([makeEvent(type, 2, 'p2', 1, 'start')]);
+    const { tapper, calls } = setup({ game, now: () => 100 });
+    const dock = tapper.tap('manUp');
+    const won = tapper.tap('manUp', 'a');
+    assert.deepEqual([dock, won?.playerId], [null, 'a']);
+    assert.deepEqual(calls, [['journal.record', 'g1', 'add', won], ['repo.addEvent', 'g1', won]]);
+  }
+});
+
+test('WON is refused for an OUT player, a player not in the lineup, the shootout, an untracked game, and the same player within 1 s', () => {
+  let clock = 100;
+  const game = trackedGame([1, 2, 3].map(ts => makeEvent('excl', 1, 'p2', ts)));
+  const { tapper, calls } = setup({ game, now: () => clock });
+  assert.equal(tapper.tap('manUp', 'p2'), null);
+  assert.equal(tapper.tap('manUp', 'ghost'), null);
+  game.period = 'SO';
+  assert.equal(tapper.tap('manUp', 'a'), null);
+  game.period = 2;
+  game.situations = false;
+  assert.equal(tapper.tap('manUp', 'a'), null);
+  game.situations = true;
+  const won = tapper.tap('manUp', 'a');
+  clock += 500;
+  assert.equal(tapper.tap('manUp', 'a'), null);
+  assert.deepEqual(calls, [['journal.record', 'g1', 'add', won], ['repo.addEvent', 'g1', won]]);
+});
+
+test('WON on two different players within 1 s writes both', () => {
+  let clock = 100;
+  const { tapper, calls } = setup({ game: trackedGame(), now: () => clock });
+  tapper.tap('manUp', 'a');
+  clock += 500;
+  tapper.tap('manUp', 'p2');
+  const writes = calls.filter(call => call[0] === 'repo.addEvent');
+  assert.deepEqual(writes.map(([, , event]) => event.playerId), ['a', 'p2']);
+});
+
+test('undo after a WON that ended a man-down removes it and the man-down is open again', () => {
+  const game = trackedGame([makeEvent('excl', 2, 'p2', 1, 'down')]);
+  const { tapper, calls } = setup({ game, now: () => 100 });
+  const won = tapper.tap('manUp', 'a');
+  assert.equal(won?.playerId, 'a');
+  game.events.push(won);
+  assert.equal(replaySituations(game).open.kind, 'manUp');
+  const removed = tapper.undo();
+  assert.deepEqual(removed, won);
+  assert.deepEqual(calls.slice(2), [['journal.record', 'g1', 'remove', won], ['repo.removeEvent', 'g1', won]]);
+  game.events = game.events.filter(event => event.id !== removed.id);
+  assert.deepEqual(replaySituations(game).open, { kind: 'manDown', startId: 'down', startTs: 1, period: 2 });
+});
+
+test('undo picks the latest event across events and otherEvents', () => {
+  const goal = makeEvent('goal', 2, 'p2', 100, 'goal');
+  const other = { id: 'other', type: 'assist', period: 2, playerId: 'a', ts: 200 };
+  const game = { ...trackedGame([goal]), otherEvents: [other] };
+  const { tapper, calls } = setup({ game });
+  assert.deepEqual(tapper.undo(), other);
+  assert.deepEqual(calls, [['journal.record', 'g1', 'remove', other], ['repo.removeEvent', 'g1', other]]);
+  game.events = [{ ...goal, ts: 300 }];
+  assert.deepEqual(tapper.undo(), game.events[0]);
+});
+
+test('retryFailed resends a failed remove of an other-type event that the server still holds', async () => {
+  const event = { id: 'other', type: 'assist', period: 2, playerId: 'a', ts: 200 };
+  const serverVersion = { ...event, playerId: 'p2' };
+  const { tapper, calls, failedEntries } = setup({ game: { ...trackedGame(), otherEvents: [serverVersion] } });
+  failedEntries.push({ id: 'j1', gameId: 'g1', op: 'remove', event, status: 'failed' });
+  await tapper.retryFailed('g1');
+  assert.deepEqual(calls, [['journal.markRetried', 'j1'], ['repo.removeEvent', 'g1', serverVersion]]);
+});
+
+test('the tapper reports creditsManUp', () => {
+  assert.equal(setup().tapper.creditsManUp, true);
 });
 
 const goalieLineup = [
