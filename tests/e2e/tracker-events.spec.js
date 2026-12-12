@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { test, expect } from './fixtures.js';
 import { seasonFor, todayIso, formatDate } from '../../js/model.js';
 import { closeAll, get, openLiveGame, resetAll, seed, update } from './helpers.js';
@@ -685,7 +686,8 @@ test('the live events sheet groups every event with its icon, label and metadata
   expect(new Set(iconPaths.values()).size).toBe(4);
   const first = list.getByTestId('ev-row').first();
   await expect(first.locator('.ev-label')).toHaveCSS('text-overflow', 'ellipsis');
-  await expect(list.getByTestId('ev-row').nth(1).getByTestId('ev-edit')).toHaveCount(0);
+  await expect(evRow(page, /^Man-up$/).getByTestId('ev-edit')).toHaveText('Edit');
+  await expect(evRow(page, /^End man-up/).getByTestId('ev-edit')).toHaveCount(0);
   await editEvent(first);
   expect(await dialog.locator('.ev-history').evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(360);
 });
@@ -733,6 +735,102 @@ test('a live row editor keeps its select, focus and options through Firestore sn
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(picker).toBeHidden();
+});
+
+test('credit a man-up from the Events sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const name = 'Παπαδημητρόπουλος';
+  const start = { id: 'm', type: 'manUp', period: 1, ts: Date.now() - 1000, futureField: 'keep' };
+  await openSeeded(page, {
+    situations: true, events: [start],
+    lineup: [{ playerId: 'p2', name, cap: 13 }, ...lineupP5],
+  });
+  await openEvents(page);
+  const row = sheet(page).getByTestId('ev-row');
+  await editEvent(row);
+  const picker = row.getByTestId('ev-won');
+  await expect(picker).toHaveAccessibleName('Exclusion won by');
+  await expect(picker.locator('option')).toHaveText(['No player', '#5 Alexiou', `#13 ${name}`]);
+  await expect(picker).toHaveValue('');
+  const eventsOf = async () => (await get('games/g1')).events;
+  await picker.selectOption('p2');
+  await expect.poll(eventsOf).toEqual([{ ...start, playerId: 'p2' }]);
+  await expect(row.locator('.ev-label')).toHaveText(`Exclusion won · #13 ${name}`);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect.poll(() => sheet(page).locator('.ev-history').evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await picker.selectOption('p5');
+  await expect.poll(eventsOf).toEqual([{ ...start, playerId: 'p5' }]);
+  await expect(row.locator('.ev-label')).toHaveText('Exclusion won · #5 Alexiou');
+  await picker.selectOption({ label: 'No player' });
+  await expect.poll(eventsOf).toStrictEqual([start]);
+  await expect(row.locator('.ev-label')).toHaveText('Man-up');
+});
+
+test('crediting in a final game updates the season stats', async ({ page }) => {
+  await seedTwoGames();
+  const start = { id: 'm', type: 'manUp', period: 1, ts: 1000 };
+  await update('games/g1', { situations: true, events: [start] });
+  await page.goto(HOME_URL);
+  await unlockTracker(page);
+  const won = async () => (await get('stats/2026-27'))?.players?.p5?.exclWon;
+  await expect.poll(won).toBe(0);
+  await page.getByTestId('home-games').click();
+  await page.getByTestId('game-row').filter({ hasText: 'Old FC' }).click();
+  await page.getByTestId('ev-won').selectOption('p5');
+  await expect.poll(async () => (await get('games/g1')).events).toEqual([{ ...start, playerId: 'p5' }]);
+  await expect.poll(won).toBe(1);
+});
+
+test('an unknown event type shows as Other event and can be deleted', async ({ page }) => {
+  const other = { id: 'future', type: 'futureType', period: 1, ts: 1000, playerId: 'p5' };
+  await openSeeded(page, { situations: true, events: [other] });
+  await openEvents(page);
+  const row = sheet(page).getByTestId('ev-row');
+  await expect(row.locator('.ev-label')).toHaveText('Other event');
+  await expect(row.getByTestId('ev-icon')).toHaveCount(0);
+  await expect(row.locator('button, select, input')).toHaveCount(1);
+  await row.getByTestId('ev-delete').click();
+  await expect.poll(async () => (await get('games/g1')).events).toEqual([]);
+  await expect(sheet(page).getByTestId('ev-empty')).toBeVisible();
+});
+
+test('switching Man-up goal off on a credited start keeps the credit', async ({ page }) => {
+  const goal = { id: 'g', type: 'goal', period: 1, ts: 2000, playerId: 'p5' };
+  const start = { id: 'm', type: 'manUp', period: 1, ts: goal.ts - 1, playerId: 'gone' };
+  await openSeeded(page, { situations: true, events: [start, goal] });
+  await openEvents(page);
+  await editEvent(evRow(page, /^Goal ·/));
+  await expect(manUpBox(page)).toBeChecked();
+  await manUpBox(page).uncheck();
+  await expect.poll(async () => (await get('games/g1')).events).toEqual([
+    start, goal, { id: expect.any(String), type: 'manUpEnd', period: 1, ts: goal.ts - 0.5 },
+  ]);
+  const row = evRow(page, '#? Unknown player');
+  await editEvent(row);
+  await expect(row.getByTestId('ev-won')).toHaveValue('gone');
+  await expect(row.locator('option:checked')).toHaveText('#? Unknown player');
+});
+
+test.describe('mixed cache', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('with the previous events.js the man-up goal switch still works', async ({ page }) => {
+    const body = execSync('git show d7d5581:js/tracker/views/events.js', { encoding: 'utf8', maxBuffer: 1 << 20 });
+    await page.route('**/js/tracker/views/events.js', route => route.fulfill({ contentType: 'text/javascript', body }));
+    const goal = { id: 'g', type: 'goal', period: 1, ts: 2000, playerId: 'p5' };
+    const start = { id: 'm', type: 'manUp', period: 1, ts: goal.ts - 1, playerId: 'p2' };
+    await openSeeded(page, { situations: true, events: [start, goal] });
+    await openEvents(page);
+    await expect(evRow(page, 'Exclusion won · #2 Papadakis')).toBeVisible();
+    await expect(sheet(page).getByTestId('ev-won')).toHaveCount(0);
+    await editEvent(evRow(page, /^Goal ·/));
+    await expect(manUpBox(page)).toBeChecked();
+    await manUpBox(page).uncheck();
+    await expect.poll(async () => (await get('games/g1')).events).toEqual([
+      start, goal, { id: expect.any(String), type: 'manUpEnd', period: 1, ts: goal.ts - 0.5 },
+    ]);
+  });
 });
 
 test('Man-up goal switch adds and removes a man-up for that goal', async ({ page }) => {

@@ -2,6 +2,7 @@ import { EVENT_TYPES, PERIODS, foulOutIds, makeEvent, prevPeriod, timelineRows, 
 import { inGoalAt, inGoalSwitch } from '../../goalies.js';
 import { SITUATION_TYPES, isTracked, manUpGoalIds, manUpSwitch } from '../../situations.js';
 import { eventLabel, periodLabel, situationShort, t } from '../../strings.js';
+import * as strings from '../../strings.js';
 import { createConfirmButton } from '../../ui/confirm.js';
 import { h } from '../../ui/dom.js';
 import { createOverlay } from '../../ui/overlay.js';
@@ -10,6 +11,9 @@ import { createLineupSheet } from './lineup.js';
 
 const PERIOD_LOCK_MS = 1000;
 const DEFAULT_ADD_PERIOD = '4';
+const noPlayer = strings.hasString?.('evNoPlayer') === true ? t('evNoPlayer') : 'No player';
+const wonPlayer = strings.hasString?.('evWonPlayer') === true ? t('evWonPlayer') : 'Exclusion won by';
+const otherEvent = strings.hasString?.('otherEvent') === true ? t('otherEvent') : 'Other event';
 const EVENT_ICONS = new Map([
   ['goal', 'goal'], ['oppGoal', 'goal'], ['save', 'save'], ['penSave', 'save'],
   ['gkIn', 'save'], ['excl', 'excl'], ['pen', 'pen'],
@@ -48,12 +52,12 @@ function lineupSignature(lineup) {
   return JSON.stringify(lineup.map(({ playerId, name, cap, goalie }) => [playerId, name, cap, goalie === true]));
 }
 
-function scorerOptions(event, lineup) {
-  const options = [h('option', { value: '' }, t('scorerUnknown'))];
+function scorerOptions(event, lineup, firstLabel) {
+  const options = [h('option', { value: '' }, firstLabel)];
   for (const player of [...lineup].sort((a, b) => a.cap - b.cap)) {
     options.push(h('option', { value: player.playerId }, t('scorerOption', { cap: player.cap, name: player.name })));
   }
-  // A scorer who is no longer in the lineup keeps showing, rather than silently turning into "unknown".
+  // Keep the credited player selected even if they have left the lineup.
   if (event.playerId != null && !lineup.some(player => player.playerId === event.playerId)) {
     options.push(h('option', { value: event.playerId }, t('unknownPlayer')));
   }
@@ -75,7 +79,7 @@ function hasOption(select, value) {
 }
 
 /**
- * The corrections list for one game: every event (newest first) with delete and scorer
+ * The corrections list for one game: every event (newest first) with delete and player
  * assignment, plus period, lineup and end-game actions. Shared by the live screen's dialog and
  * the past-game detail, where it sits inline. `host` receives the lineup dialog.
  */
@@ -91,7 +95,7 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
     drawIcon = module?.icon;
     if (!drawIcon) return;
     for (const { iconBox } of rows.values()) {
-      const name = EVENT_ICONS.get(iconBox.dataset.kind);
+      const name = EVENT_ICONS.get(iconBox?.dataset.kind);
       if (name) iconBox.replaceChildren(drawIcon(name));
     }
   });
@@ -150,7 +154,8 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
 
   function onDelete(eventId) {
     const target = game;
-    const event = target?.events?.find(entry => entry.id === eventId);
+    const event = target?.events?.find(entry => entry.id === eventId)
+      ?? (target?.otherEvents ?? []).find(entry => entry.id === eventId);
     if (!event || !ctx.getState().active) return;
     ctx.journal.record(target.id, 'remove', event);
     send(target, () => ctx.repo.removeEvent(target.id, event));
@@ -205,12 +210,12 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
     });
   }
 
-  function onScorer(eventId, playerId) {
+  function onPlayer(eventId, playerId) {
     const target = game;
     const event = target?.events?.find(entry => entry.id === eventId);
     if (!event || !ctx.getState().active) return;
     if ((event.playerId ?? '') === playerId) return;
-    const changed = withPlayer(event, playerId === '' ? null : playerId);
+    const changed = withPlayer(event, playerId || null);
     ctx.journal.record(target.id, 'replace', changed);
     send(target, () => ctx.repo.replaceEvent(target.id, event, changed));
   }
@@ -248,15 +253,15 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
     const label = h('span', { class: 'ev-label' });
     const meta = h('span', { class: 'ev-meta', 'data-testid': 'ev-meta' });
     const iconName = EVENT_ICONS.get(event.type);
-    const iconBox = h('span', {
+    const iconBox = iconName || SITUATION_TYPES.includes(event.type) ? h('span', {
       class: 'ev-icon', 'data-testid': 'ev-icon', 'data-kind': event.type, 'aria-hidden': 'true',
-    }, iconName ? drawIcon?.(iconName) ?? t(ICON_GLYPH[iconName])
-      : SITUATION_TYPES.includes(event.type) ? situationShort(null, event.type) : null);
+    }, iconName ? drawIcon?.(iconName) ?? t(ICON_GLYPH[iconName]) : situationShort(null, event.type)) : null;
     const remove = h('button', {
       type: 'button', class: 'btn btn--small ev-delete', 'data-testid': 'ev-delete', onclick: () => onDelete(event.id),
     }, deleteIcon());
-    const select = event.type === 'goal' ? h('select', {
-      class: 'input ev-scorer', 'data-testid': 'ev-scorer', onchange: () => onScorer(event.id, select.value),
+    const won = event.type === 'manUp';
+    const select = event.type === 'goal' || won ? h('select', {
+      class: 'input ev-scorer', 'data-testid': won ? 'ev-won' : 'ev-scorer', onchange: () => onPlayer(event.id, select.value),
     }) : null;
     const manUpBox = event.type === 'goal' ? h('input', {
       type: 'checkbox', class: 'ev-manup-box', 'data-testid': 'ev-manup', onchange: () => onManUp(event.id, manUpBox.checked),
@@ -285,7 +290,7 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
           parts.editing = !parts.editing;
           syncEditor(parts);
         },
-      }, t(select ? 'evChangeScorer' : 'evEdit'));
+      }, t(event.type === 'goal' ? 'evChangeScorer' : 'evEdit'));
     }
     parts.el = h('li', { class: 'ev-row', 'data-testid': 'ev-row', 'data-event-id': event.id },
       h('div', { class: 'ev-line' }, period, iconBox, h('span', { class: 'ev-summary' }, label, meta), remove),
@@ -359,28 +364,30 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
     parts.inGoal.disabled = !writable;
   }
 
-  function syncScorer(parts, event, lineup, lineupKey, writable, text) {
+  function syncPlayer(parts, event, lineup, lineupKey, writable, text) {
     const wanted = event.playerId ?? '';
+    const won = event.type === 'manUp';
+    const firstLabel = won ? noPlayer : t('scorerUnknown');
     // Options are rebuilt only when the lineup changed, so a snapshot cannot close an open picker.
     if (parts.lineupKey !== lineupKey) {
-      parts.select.replaceChildren(...scorerOptions(event, lineup));
+      parts.select.replaceChildren(...scorerOptions(event, lineup, firstLabel));
       parts.lineupKey = lineupKey;
       parts.shown = null;
     }
     // What the list last showed, not what the picker says now: a pick that the server refuses
-    // comes back as the old scorer and must put the picker back too.
+    // comes back as the old player and must put the picker back too.
     if (parts.shown !== wanted) {
-      if (!hasOption(parts.select, wanted)) parts.select.replaceChildren(...scorerOptions(event, lineup));
+      if (!hasOption(parts.select, wanted)) parts.select.replaceChildren(...scorerOptions(event, lineup, firstLabel));
       parts.select.value = wanted;
       parts.shown = wanted;
     }
-    parts.select.setAttribute('aria-label', t('scorerFor', { label: `${text} (${periodLabel(event.period)})` }));
+    parts.select.setAttribute('aria-label', won ? wonPlayer : t('scorerFor', { label: `${text} (${periodLabel(event.period)})` }));
     parts.select.disabled = !writable;
   }
 
   function syncRow(parts, event, lineup, lineupKey, writable, manUpIds, score, out) {
     parts.period.textContent = periodLabel(event.period);
-    const text = eventLabel(event, lineup);
+    const text = EVENT_TYPES.includes(event.type) ? eventLabel(event, lineup) : otherEvent;
     parts.label.textContent = text;
     const running = score ? t('evRunningScore', score) : '';
     parts.meta.textContent = out ? t('evThirdOut')
@@ -389,10 +396,8 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
     parts.remove.disabled = !writable;
     syncGoalie(parts, event, lineup, lineupKey, writable, text);
     syncInGoal(parts, event, lineup, lineupKey, writable, text);
-    if (parts.select) {
-      syncManUp(parts, event, text, writable, manUpIds);
-      syncScorer(parts, event, lineup, lineupKey, writable, text);
-    }
+    if (parts.manUpBox) syncManUp(parts, event, text, writable, manUpIds);
+    if (parts.select) syncPlayer(parts, event, lineup, lineupKey, writable, text);
     syncEditor(parts);
   }
 
@@ -416,15 +421,16 @@ export function createEventsPanel(ctx, host, { onEnded = () => {}, rowToggles = 
     endGame.el.disabled = !writable;
     if (!live) endGame.disarm();
 
-    const events = current.events ?? [];
+    const known = current.events ?? [];
+    const events = [...known, ...(current.otherEvents ?? [])];
     const byPeriod = groupEvents(events);
     const scores = new Map();
-    for (const group of timelineRows(events)) {
+    for (const group of timelineRows(known)) {
       for (const event of group.events) {
         if (event.score) scores.set(event.id, event.score);
       }
     }
-    const foulOuts = foulOutIds(events);
+    const foulOuts = foulOutIds(known);
     empty.hidden = events.length > 0;
     const keep = new Set(events.map(event => event.id));
     for (const [id, parts] of rows) {
