@@ -10,7 +10,7 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
 
 ## Goals
 
-1. `npm run test:e2e -- <files> [playwright flags]` and `npm run test:emu -- <files> [node --test flags]` run exactly what was asked, under the emulators. Without arguments both behave as today.
+1. `npm run test:e2e -- <files> [playwright flags]` and `npm run test:emu -- <files>` run exactly what was asked, under the emulators. Without arguments both behave as today.
 2. A clear message before the emulators start when a needed port is taken, or when the sandbox can't bind ports at all.
 3. A root `AGENTS.md` (plus a `CLAUDE.md` containing `@AGENTS.md`) that carries the commands, test tiers and standing rules.
 4. A concise per-plan ledger, committed next to the plan.
@@ -48,7 +48,7 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
   4. Exits with firebase's exit code; forwards SIGINT/SIGTERM to the child.
 - **Inner step** (`--inner <mode>`, run by firebase):
   - e2e: runs Playwright's `test` command with the user arguments appended.
-  - emu: runs `node --test --test-concurrency=1` with the user arguments. If they name no files, the default glob `tests/emulator/**/*.test.js` is added, so `npm run test:emu -- --test-name-pattern=…` still runs every file.
+  - emu: runs `node --test --test-concurrency=1` with the named files, or the default glob `tests/emulator/**/*.test.js` when none are named. `test:emu` takes file paths only; an argument starting with `-` is a usage error. (Changed after the Codex plan review, 13/12/2026: Node 26 ignores test flags placed after a file and counts an unmatched file as a passing test, so name filters could pass with zero tests.)
   - Spawns with an argument array and no shell, inherits stdio, exits with the child's code.
 - The argument building, port list and messages are pure exported functions, unit tested in `tests/unit/with-emulators.test.js` (picked up by `npm test`). The script runs its main only when executed directly, not when imported.
 
@@ -84,9 +84,14 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
 - The main session writes `AGENTS.md`, `CLAUDE.md`, the README change and the ledger; Codex `high` reviews read-only.
 - The controller runs the emulator and e2e suites and commits. The final branch review is Opus `effort: high`.
 
+### Signals and exit codes (added after the Codex plan review, 13/12/2026)
+
+- Firebase races its signal handler against the script and exits 0 after a signal, and never stops the script it started (`firebase-tools/lib/commands/emulators-exec.js:18`, `lib/emulator/commandUtils.js:166–216`). So the outer step runs firebase in its own process group, forwards the first SIGINT, SIGTERM or SIGHUP to that group once, sends SIGKILL to the group on a later signal or after 15 s, and exits 128 + the signal number. The plan's Global Constraints hold the details.
+- Playwright flags that can pass with zero tests (`--pass-with-no-tests`, `--only-changed`, `--shard`, `--last-failed`, `--test-list`) are the caller's explicit choice and documented as triage tools; the wrapper adds none.
+
 ## Left to the builder
 
-- Whether Firebase's emulator hub and logging ports (4400, 4500 by default) need a pre-check too, or are picked automatically.
+- Settled in the plan: Firebase picks its hub and logging ports automatically, so they get no pre-check.
 - How the inner step finds Playwright's CLI (local `node_modules/.bin` or the package's CLI path), as long as no shell is involved.
 - Confirming that Playwright and `node --test` fail on a zero-test selection, and covering it in the controller's smoke checks.
 
