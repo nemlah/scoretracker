@@ -1,5 +1,13 @@
 # Session log
 
+## 13/12/2026 - Focused tests + AGENTS.md: branch ready, not merged (feat/focused-tests-ledger cd28d1d)
+- Done: `scripts/with-emulators.mjs` behind `npm run test:emu -- <files>` and `npm run test:e2e -- <playwright args>`; root `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`); README paragraph; per-plan ledger `docs/superpowers/plans/2026-12-13-focused-tests-ledger.md`.
+- Task 1 (wrapper): Codex gpt-6.3-astra high, 3 fix rounds (all Codex), Sonnet high reviews. Live checks found a Ctrl-C-during-startup race (inner step born after the relayed SIGINT); fixed with an interrupt marker file. Task 2 (docs): Opus main session, 2 fix rounds, Codex reviews.
+- Final review (Opus high): 0C 0I 4M, one Codex fix wave (d53416e): no throw from the Ctrl-C relay; AGENTS.md now states the two 10 s post-run waits, the interactive-mode command and macOS/Linux only. Sonnet re-review approved.
+- Head e38460b: unit 486/486, `test:emu` 61/61, `test:e2e` 1194 passed / 16 skipped / 0 failed (main: 61, 1210 listed); live Ctrl-C race 2/2 clean.
+- CVAT's traefik container held port 8080; the owner approved stopping it for the runs, and it was restarted after.
+- Where we left off: waiting on the owner's finish choice (merge to main / PR / keep). After a merge: update the memories AGENTS.md now covers, and add the one-line ledger rule to the global CLAUDE.md (owner). Nothing pushed; main untouched at 70df5ed.
+
 ## 13/12/2026 - Focused tests + AGENTS.md: in progress, handed over (feat/focused-tests-ledger 0ec36c0)
 - Goal (handover items 1 and 3): `npm run test:e2e -- <files> [flags]` and `npm run test:emu -- <files>` through a new `scripts/with-emulators.mjs`; root `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`); a committed per-plan ledger.
 - Spec `docs/superpowers/specs/2026-12-13-focused-tests-agents-ledger-design.md`, plan `docs/superpowers/plans/2026-12-13-focused-tests.md` (3 Codex review rounds), ledger `docs/superpowers/plans/2026-12-13-focused-tests-ledger.md`.
