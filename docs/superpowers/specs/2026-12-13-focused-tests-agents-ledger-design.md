@@ -24,9 +24,9 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
 
 ## Anti-goals
 
-- A focused run that selects zero tests and passes. A mistyped path or a `--grep` that matches nothing must fail.
+- A focused run that selects zero tests and passes. A mistyped path, a glob that matches nothing or a `--grep` that matches nothing must fail. (Playwright flags the caller adds to allow zero tests, such as `--pass-with-no-tests`, are the exception and are documented as triage tools.)
 - A failing test that exits 0 through the wrapper.
-- The wrapper stopping or killing any process, even one holding a needed port.
+- The wrapper stopping or killing any process, even one holding a needed port. Relaying the user's interrupt, as SIGINT, to the processes it started is the one signal it sends.
 
 ## Approaches
 
@@ -48,7 +48,7 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
   4. Exits with firebase's exit code; forwards SIGINT/SIGTERM to the child.
 - **Inner step** (`--inner <mode>`, run by firebase):
   - e2e: runs Playwright's `test` command with the user arguments appended.
-  - emu: runs `node --test --test-concurrency=1` with the named files, or the default glob `tests/emulator/**/*.test.js` when none are named. `test:emu` takes file paths only; an argument starting with `-` is a usage error. (Changed after the Codex plan review, 13/12/2026: Node 26 ignores test flags placed after a file and counts an unmatched file as a passing test, so name filters could pass with zero tests.)
+  - emu: runs `node --test --test-concurrency=1` with the named files, or the default glob `tests/emulator/**/*.test.js` when none are named. `test:emu` takes existing `*.test.js` files only, checked before anything starts; a flag, a glob or a missing file is a usage error. (Changed after the Codex plan reviews, 13/12/2026: Node 26 ignores test flags placed after a file, passes on an unmatched glob, ignores a missing file next to an existing one and counts a non-test file as a pass, so anything looser could pass with zero or partial selections.)
   - Spawns with an argument array and no shell, inherits stdio, exits with the child's code.
 - The argument building, port list and messages are pure exported functions, unit tested in `tests/unit/with-emulators.test.js` (picked up by `npm test`). The script runs its main only when executed directly, not when imported.
 
@@ -86,8 +86,8 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
 
 ### Signals and exit codes (added after the Codex plan review, 13/12/2026)
 
-- Firebase races its signal handler against the script and exits 0 after a signal, and never stops the script it started (`firebase-tools/lib/commands/emulators-exec.js:18`, `lib/emulator/commandUtils.js:166–216`). So the outer step runs firebase in its own process group, forwards the first SIGINT, SIGTERM or SIGHUP to that group once, sends SIGKILL to the group on a later signal or after 15 s, and exits 128 + the signal number. The plan's Global Constraints hold the details.
-- Playwright flags that can pass with zero tests (`--pass-with-no-tests`, `--only-changed`, `--shard`, `--last-failed`, `--test-list`) are the caller's explicit choice and documented as triage tools; the wrapper adds none.
+- Firebase races its signal handler against the script and exits 0 after a signal, and never stops the script it started (`firebase-tools/lib/commands/emulators-exec.js:18`, `lib/emulator/commandUtils.js:166–216`). Firestore's Java and Playwright's web server run in process groups of their own, stopped by firebase and Playwright on SIGINT. So the outer step runs firebase in its own process group, relays any interrupt it receives to that group as SIGINT (the path Ctrl-C takes today, now taken exactly once), never kills anything, and exits 128 + the first signal's number. Because firebase can also exit 0 after a failing script, the inner step records its runner's exit code in a file the outer step reads. The plan's Global Constraints hold the details.
+- Playwright flags that can pass with zero tests (`--pass-with-no-tests`, `--only-changed`, `--shard`, `--test-list`, `--test-list-invert`) are the caller's explicit choice and documented as triage tools; the wrapper adds none.
 
 ## Left to the builder
 
@@ -98,7 +98,7 @@ Short design, approved 13/12/2026. Source: `/Users/nemlah/Code/docs/handover-202
 ## Verification (controller)
 
 - `npm test` passes, including the new unit tests.
-- Focused e2e: one file on `--project=webkit` with a `--grep` holding spaces, `|` and Greek text runs only the matching tests.
+- Focused e2e: one file on `--project=webkit` with a `--grep` holding spaces, `|` and `;` runs only the matching tests. No e2e title holds Greek or quotes, so those are covered by the unit round trip through the environment variable and by the absence of a shell.
 - A `--grep` that matches nothing, and a mistyped file path, both exit non-zero.
 - `npm run test:emu -- tests/emulator/rules.test.js` runs only that file.
 - With a listener on 8080, the wrapper prints the port message and starts nothing.
