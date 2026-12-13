@@ -1,5 +1,13 @@
 # Session log
 
+## 13/12/2026 - Focused tests + AGENTS.md deployed (main b0f27ad)
+- **Shipped:** 21 commits pushed (70df5ed..b0f27ad): `scripts/with-emulators.mjs`, its unit tests, `package.json` scripts, AGENTS.md, CLAUDE.md, README, plan/spec/ledger docs. No app or SW files changed; SW cache stays `wp-shell-v7`.
+- **Pre-deploy:** no live game (5 of 5 games final); `npm test` 486/486 on main.
+- **Pages:** built b0f27ad (run 49121002540); AGENTS.md and the wrapper are served.
+- **Live check (headless Chromium):** the viewer shows results (1 W · 2 L season), the tracker reaches the unlock screen in the same browser context, no console errors.
+- **Owner action:** none needed for phones (no app files changed).
+- **Where we left off:** handover items 1 and 3 done; global CLAUDE.md already has the ledger rule. Item 2 belongs to a DimosCom session. Next here: the multi-club design (27/11, recommended Option C); optional typescript-lsp/session-report pilot; deferred minors from exclusions-won.
+
 ## 13/12/2026 - Focused tests + AGENTS.md: merged to main locally, not pushed (main bf2c40f)
 - Done: `scripts/with-emulators.mjs` behind `npm run test:emu -- <files>` and `npm run test:e2e -- <playwright args>`; root `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`); README paragraph; per-plan ledger `docs/superpowers/plans/2026-12-13-focused-tests-ledger.md`.
 - Task 1 (wrapper): Codex gpt-6.3-astra high, 3 fix rounds (all Codex), Sonnet high reviews. Live checks found a Ctrl-C-during-startup race (inner step born after the relayed SIGINT); fixed with an interrupt marker file. Task 2 (docs): Opus main session, 2 fix rounds, Codex reviews.
