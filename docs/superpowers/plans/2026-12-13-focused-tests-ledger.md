@@ -21,7 +21,7 @@
 - Firebase's exit 0 counts only with an inner result file saying 0 — firebase's shutdown race can mask a failing script — cost if wrong: a spurious exit 1 when the file write fails.
 - Playwright zero-test flags (`--pass-with-no-tests`, `--only-changed`, `--shard`, `--test-list`, `--test-list-invert`) stay caller opt-ins, documented as triage — the wrapper adds none — cost if wrong: a caller's green run with zero tests.
 - Plan review stopped after round 3 (two-round rule); round 3's five findings applied without a fourth round — cost if wrong: a gap found in the Task 1 review or the controller checks.
-- Pre-flight: firebase is spawned with `stdio: ['ignore', 'inherit', 'inherit']`, not `'inherit'` — a detached group that reads the terminal gets SIGTTIN and stops; Java inherits firebase's stdin — cost if wrong: none known; firebase runs non-interactive.
+- Pre-flight: firebase is spawned with `stdio: ['ignore', 'inherit', 'inherit']`, not `'inherit'` — firebase and Java need no input. The SIGTTIN reason given at pre-flight was wrong: `detached: true` calls `setsid()`, so the group has no controlling terminal (final review) — cost if wrong: Playwright's interactive modes (`--ui`, `--debug`) get no terminal under the wrapper; AGENTS.md sends them to a direct `emulators:exec` command.
 - Pre-flight: Tasks 1 and 2 run in parallel (Task 1 in `.worktrees/focused-t1`, Task 2 on the branch) — no shared files; Task 2's command check waits for Task 1's merge — cost if wrong: an AGENTS.md wording fix after the merge.
 - Task 1: entry guard compares realpaths, not the plan's literal paths — a symlinked checkout made the script exit 0 silently (R0 I) — cost if wrong: none known.
 - Task 1: the port check probes 127.0.0.1, then the wildcard — on macOS a loopback bind succeeds next to a wildcard listener (CVAT traefik held 8080) and firebase then failed without naming it (R0 I, controller) — cost if wrong: a listener on `::1` only still passes (deferred).
@@ -29,11 +29,14 @@
 - Task 1: accepted the microsecond windows between the inner step's check and its spawn (R2 M, R3 M) — the post-exit relay covers both — cost if wrong: a runner against stopped emulators until firebase exits.
 - Task 2: the flake waiver names only the listed lines and titles; "Two open devices…" and the network-loss console gate are not waived (owner's call) — cost if wrong: a known flake blocks a merge until the owner waives it.
 - Task 2 Step 4: `npm install`, `npx playwright install chromium webkit` and `npm run dev` not re-run — setup commands this plan does not change — cost if wrong: a README setup step that drifted unnoticed.
-- Port 8080 was held by CVAT's traefik container; the owner approved stopping it for the emulator and e2e runs and restarting it after.
+
+## Notes
+
+- Port 8080 was held by CVAT's traefik container (OrbStack); the owner approved stopping it for the emulator and e2e runs and restarting it after.
 
 ## Deferred
 
-All Task 1 (`scripts/with-emulators.mjs`), sent to the final review for triage:
+All Task 1 (`scripts/with-emulators.mjs`). The final review (Opus high) triaged all six as fine to leave:
 
 - A firebase spawn failure gives a raw unhandled rejection; an undefined child pid throws a TypeError in the signal handler.
 - `holderOf` runs `lsof` for EPERM/EACCES, where the holder is not used.
