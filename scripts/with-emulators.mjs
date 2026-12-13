@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const ARGS_ENV = 'WITH_EMULATORS_ARGS';
 export const RESULT_ENV = 'WITH_EMULATORS_RESULT';
@@ -107,12 +107,17 @@ export function leftoverMessage({ port, use }, holder) {
 const root = fileURLToPath(new URL('..', import.meta.url));
 const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
+export async function checkInterfaces(probe) {
+  // On macOS a loopback bind can succeed alongside a wildcard listener.
+  return (await probe('127.0.0.1')) ?? probe();
+}
+
 function checkPort(port) {
-  return new Promise(resolve => {
+  return checkInterfaces(host => new Promise(resolve => {
     const server = net.createServer();
     server.once('error', error => resolve(error.code));
-    server.listen(port, '127.0.0.1', () => server.close(() => resolve(null)));
-  });
+    server.listen({ port, host }, () => server.close(() => resolve(null)));
+  }));
 }
 
 function holderOf(port) {
@@ -239,6 +244,14 @@ async function main() {
   return cli.inner ? runInner(cli.mode) : runOuter(cli.mode, cli.args);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function entryPath(file) {
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    return file;
+  }
+}
+
+if (process.argv[1] && entryPath(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await main();
 }

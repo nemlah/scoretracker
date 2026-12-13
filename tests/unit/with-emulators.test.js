@@ -1,9 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   parseCli, checkEmuArgs, finalCode, encodeArgs, decodeArgs, firebaseArgv, innerSpawn,
-  parseResult, leftoverMessage, portsFor, parseLsof, portMessage,
+  parseResult, leftoverMessage, portsFor, parseLsof, portMessage, checkInterfaces,
 } from '../../scripts/with-emulators.mjs';
+
+test('a symlinked script directory still runs the CLI', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'with-emulators-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const link = path.join(dir, 'scripts');
+  fs.symlinkSync(fileURLToPath(new URL('../../scripts/', import.meta.url)), link, 'dir');
+  const result = spawnSync(process.execPath, [path.join(link, 'with-emulators.mjs'), 'unit'], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /usage: node scripts\/with-emulators\.mjs/);
+});
 
 test('parseCli keeps every argument verbatim', () => {
   const args = ['tests/e2e/viewer-won.spec.js', '--project=webkit', '--grep', 'Won | Νίκος "x" $HOME', ''];
@@ -110,6 +127,37 @@ test('a leftover port says so without stopping it', () => {
 test('ports per mode', () => {
   assert.deepEqual(portsFor('e2e').map(p => p.port), [8080, 9099, 4173]);
   assert.deepEqual(portsFor('emu').map(p => p.port), [8080, 9099]);
+});
+
+test('a wildcard listener is detected after loopback closes', async () => {
+  const calls = [];
+  const code = await checkInterfaces(async host => {
+    calls.push(host);
+    if (!host) return 'EADDRINUSE';
+    await Promise.resolve();
+    calls.push('closed');
+    return null;
+  });
+  assert.deepEqual(calls, ['127.0.0.1', 'closed', undefined]);
+  assert.equal(code, 'EADDRINUSE');
+});
+
+test('a loopback error stops the port check', async () => {
+  const code = await checkInterfaces(async host => {
+    assert.equal(host, '127.0.0.1');
+    return 'EADDRINUSE';
+  });
+  assert.equal(code, 'EADDRINUSE');
+});
+
+test('a port is free when both probes succeed', async () => {
+  const hosts = [];
+  const code = await checkInterfaces(async host => {
+    hosts.push(host);
+    return null;
+  });
+  assert.deepEqual(hosts, ['127.0.0.1', undefined]);
+  assert.equal(code, null);
 });
 
 test('parseLsof names the first listener', () => {
