@@ -1,5 +1,12 @@
 # Session log
 
+## 13/12/2026 - Focused tests + AGENTS.md: in progress, handed over (feat/focused-tests-ledger 0ec36c0)
+- Goal (handover items 1 and 3): `npm run test:e2e -- <files> [flags]` and `npm run test:emu -- <files>` through a new `scripts/with-emulators.mjs`; root `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`); a committed per-plan ledger.
+- Spec `docs/superpowers/specs/2026-12-13-focused-tests-agents-ledger-design.md`, plan `docs/superpowers/plans/2026-12-13-focused-tests.md` (3 Codex review rounds), ledger `docs/superpowers/plans/2026-12-13-focused-tests-ledger.md`.
+- Task 2 (AGENTS.md, CLAUDE.md, README paragraph) committed 0ec36c0; Codex read-only review still to run.
+- Task 1 (wrapper) written by Codex gpt-6.3-astra high, uncommitted in `.worktrees/focused-t1`: 475/475 unit, no-port checks pass. Not yet reviewed; emulator/e2e checks (plan Step 8) not run.
+- Where we left off: resume from the "Handover" section of `.superpowers/sdd/2026-12-13-focused-tests/progress.md` (commit Task 1, Sonnet review, Step 8 checks, merge, Task 2 review, final). Nothing pushed; main untouched.
+
 ## 12/12/2026 - Exclusions won deployed (main 3d78ca4)
 - **Shipped:** the WON tile and the per-player "exclusions won" stat (per game and per season, viewer Players column "Won"). 25 commits ff-merged and pushed (d7d5581..3d78ca4); Pages built 3d78ca4. SW cache unchanged (`wp-shell-v7`): no new files, mixed-cache guards instead.
 - **Pre-deploy:** no live game (0 of 5 games live).
