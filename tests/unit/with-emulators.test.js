@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseCli, checkEmuArgs, finalCode, encodeArgs, decodeArgs, firebaseArgv, innerSpawn,
   parseResult, leftoverMessage, portsFor, parseLsof, portMessage, checkInterfaces,
-  preSpawnCode, writeResult, shouldRelayAfterExit, groupHasProcesses,
+  preSpawnCode, writeResult, relayInterrupt, shouldRelayAfterExit, groupHasProcesses,
 } from '../../scripts/with-emulators.mjs';
 
 test('a symlinked script directory still runs the CLI', t => {
@@ -72,10 +72,14 @@ test('finalCode trusts the inner result, then the first signal', () => {
 });
 
 test('the inner step skips the runner with code 130 on any pre-spawn interrupt', () => {
-  assert.equal(preSpawnCode(null), null);
+  assert.equal(preSpawnCode(null, false), null);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    assert.equal(preSpawnCode(signal), 130);
+    assert.equal(preSpawnCode(signal, false), 130);
   }
+});
+
+test('the interrupt marker alone skips a late runner with code 130', () => {
+  assert.equal(preSpawnCode(null, true), 130);
 });
 
 test('the inner result write tolerates a removed directory only', t => {
@@ -98,6 +102,22 @@ test('after Firebase exits only an interrupted run with group members gets one m
     assert.equal(shouldRelayAfterExit({ ...pending, signal, hasProcesses: false }), false);
     assert.equal(shouldRelayAfterExit({ ...pending, signal, relayed: true }), false);
   }
+});
+
+test('only the post-exit relay tolerates EPERM from a zombie group', t => {
+  let code = 'EPERM';
+  t.mock.method(process, 'kill', (pid, signal) => {
+    assert.equal(pid, -4242);
+    assert.equal(signal, 'SIGINT');
+    throw Object.assign(new Error(code), { code });
+  });
+  assert.throws(() => relayInterrupt(4242), { code: 'EPERM' });
+  relayInterrupt(4242, { afterExit: true });
+  code = 'ESRCH';
+  relayInterrupt(4242);
+  relayInterrupt(4242, { afterExit: true });
+  code = 'EINVAL';
+  assert.throws(() => relayInterrupt(4242, { afterExit: true }), { code: 'EINVAL' });
 });
 
 test('the detached group is empty once its only child exits', async () => {

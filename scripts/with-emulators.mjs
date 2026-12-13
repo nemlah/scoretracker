@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ARGS_ENV = 'WITH_EMULATORS_ARGS';
 export const RESULT_ENV = 'WITH_EMULATORS_RESULT';
+export const INTERRUPTED_ENV = 'WITH_EMULATORS_INTERRUPTED';
 
 export function parseCli(argv) {
   const inner = argv[0] === '--inner';
@@ -147,8 +148,8 @@ function waitForExit(child) {
   });
 }
 
-export function preSpawnCode(signal) {
-  return signal ? 128 + os.constants.signals.SIGINT : null;
+export function preSpawnCode(signal, markerPresent) {
+  return signal || markerPresent ? 128 + os.constants.signals.SIGINT : null;
 }
 
 export function writeResult(file, code) {
@@ -171,7 +172,8 @@ async function runInner(mode) {
   if (tool === 'playwright') argv.unshift('node_modules/@playwright/test/cli.js');
   // Let pending signal callbacks run before the synchronous check and spawn.
   await setImmediate();
-  let result = preSpawnCode(interruptedBy);
+  const marker = process.env[INTERRUPTED_ENV];
+  let result = preSpawnCode(interruptedBy, marker && fs.existsSync(marker));
   if (result === null) {
     const child = spawn(process.execPath, argv, { cwd: root, stdio: 'inherit' });
     const { code } = await waitForExit(child);
@@ -181,20 +183,30 @@ async function runInner(mode) {
   return result;
 }
 
-function relayInterrupt(pgid) {
+export function relayInterrupt(pgid, { afterExit = false } = {}) {
   try {
     process.kill(-pgid, 'SIGINT');
   } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
+    // macOS can report EPERM when only unreaped zombies remain.
+    if (error.code === 'ESRCH' || (afterExit && error.code === 'EPERM')) return;
+    throw error;
   }
 }
 
-function relaySignals(child) {
+function relaySignals(child, marker) {
   let first = null;
   let lastRelay = -Infinity;
 
   function relay(signal) {
-    first ??= signal;
+    if (first === null) {
+      first = signal;
+      // Firebase can start the inner step after this group's first SIGINT.
+      try {
+        fs.writeFileSync(marker, signal);
+      } catch (error) {
+        if (error.code !== 'ENOENT') console.error(`Could not record interrupt: ${error.message}`);
+      }
+    }
     if (child.exitCode !== null || child.signalCode !== null) return;
     // npm may forward the same Ctrl-C that the terminal already delivered.
     const now = performance.now();
@@ -229,7 +241,7 @@ async function waitForGroup(pgid, firstSignal) {
     const hasProcesses = groupHasProcesses(pgid);
     // Firebase can start its script during shutdown, after the first relay.
     if (shouldRelayAfterExit({ signal: firstSignal(), hasProcesses, relayed })) {
-      relayInterrupt(pgid);
+      relayInterrupt(pgid, { afterExit: true });
       relayed = true;
     }
     if (!hasProcesses) return;
@@ -263,16 +275,17 @@ async function runOuter(mode, args) {
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'with-emulators-'));
   const file = path.join(dir, 'result');
+  const marker = path.join(dir, 'interrupted');
   let firstSignal, firebase, innerCode;
   try {
     const child = spawn(process.execPath, ['node_modules/firebase-tools/lib/bin/firebase.js', ...firebaseArgv(mode)], {
       cwd: root,
-      env: { ...process.env, [ARGS_ENV]: encodeArgs(args), [RESULT_ENV]: file },
+      env: { ...process.env, [ARGS_ENV]: encodeArgs(args), [RESULT_ENV]: file, [INTERRUPTED_ENV]: marker },
       detached: true,
       // Reading the terminal from a background process group can stop it with SIGTTIN.
       stdio: ['ignore', 'inherit', 'inherit'],
     });
-    firstSignal = relaySignals(child);
+    firstSignal = relaySignals(child, marker);
     firebase = await waitForExit(child);
     await waitForGroup(child.pid, firstSignal);
     innerCode = readResult(file);
