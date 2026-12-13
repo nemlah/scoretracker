@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseCli, checkEmuArgs, finalCode, encodeArgs, decodeArgs, firebaseArgv, innerSpawn,
   parseResult, leftoverMessage, portsFor, parseLsof, portMessage, checkInterfaces,
+  preSpawnCode, writeResult, shouldRelayAfterExit, groupHasProcesses,
 } from '../../scripts/with-emulators.mjs';
 
 test('a symlinked script directory still runs the CLI', t => {
@@ -67,6 +69,50 @@ test('finalCode trusts the inner result, then the first signal', () => {
   assert.equal(finalCode({ ...success, firebaseSignal: 'SIGKILL' }), 1);
   assert.equal(finalCode({ ...success, signal: 'SIGINT' }), 130);
   assert.equal(finalCode({ ...success, signal: 'SIGTERM' }), 143);
+});
+
+test('the inner step skips the runner with code 130 on any pre-spawn interrupt', () => {
+  assert.equal(preSpawnCode(null), null);
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    assert.equal(preSpawnCode(signal), 130);
+  }
+});
+
+test('the inner result write tolerates a removed directory only', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'with-emulators-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'result');
+  writeResult(file, 130);
+  assert.equal(fs.readFileSync(file, 'utf8'), '130');
+  assert.throws(() => writeResult(dir, 130), { code: 'EISDIR' });
+  fs.rmSync(dir, { recursive: true });
+  writeResult(file, 130);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test('after Firebase exits only an interrupted run with group members gets one more relay', () => {
+  const pending = { signal: null, hasProcesses: true, relayed: false };
+  assert.equal(shouldRelayAfterExit(pending), false);
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    assert.equal(shouldRelayAfterExit({ ...pending, signal }), true);
+    assert.equal(shouldRelayAfterExit({ ...pending, signal, hasProcesses: false }), false);
+    assert.equal(shouldRelayAfterExit({ ...pending, signal, relayed: true }), false);
+  }
+});
+
+test('the detached group is empty once its only child exits', async () => {
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
+    detached: true, stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  const exited = once(child, 'exit');
+  try {
+    await once(child, 'spawn');
+    assert.equal(groupHasProcesses(child.pid), true);
+  } finally {
+    child.stdin.end();
+    await exited;
+  }
+  assert.equal(groupHasProcesses(child.pid), false);
 });
 
 test('arguments survive the environment round trip', () => {

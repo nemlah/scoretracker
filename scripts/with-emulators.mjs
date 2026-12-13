@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 export const ARGS_ENV = 'WITH_EMULATORS_ARGS';
@@ -146,18 +147,46 @@ function waitForExit(child) {
   });
 }
 
-async function runInner(mode) {
-  const args = decodeArgs(process.env[ARGS_ENV]);
-  // The runner gets SIGINT directly. Stay alive to record its exit.
-  for (const signal of signals) process.on(signal, () => {});
+export function preSpawnCode(signal) {
+  return signal ? 128 + os.constants.signals.SIGINT : null;
+}
 
+export function writeResult(file, code) {
+  if (!file) return;
+  try {
+    fs.writeFileSync(file, String(code));
+  } catch (error) {
+    // The outer step may have timed out waiting for this group.
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+async function runInner(mode) {
+  let interruptedBy = null;
+  // Once started, the runner receives the group's SIGINT directly.
+  for (const signal of signals) process.on(signal, () => { interruptedBy ??= signal; });
+
+  const args = decodeArgs(process.env[ARGS_ENV]);
   const { tool, argv } = innerSpawn(mode, args);
   if (tool === 'playwright') argv.unshift('node_modules/@playwright/test/cli.js');
-  const child = spawn(process.execPath, argv, { cwd: root, stdio: 'inherit' });
-  const { code } = await waitForExit(child);
-  const result = code ?? 1;
-  if (process.env[RESULT_ENV]) fs.writeFileSync(process.env[RESULT_ENV], String(result));
+  // Let pending signal callbacks run before the synchronous check and spawn.
+  await setImmediate();
+  let result = preSpawnCode(interruptedBy);
+  if (result === null) {
+    const child = spawn(process.execPath, argv, { cwd: root, stdio: 'inherit' });
+    const { code } = await waitForExit(child);
+    result = code ?? 1;
+  }
+  writeResult(process.env[RESULT_ENV], result);
   return result;
+}
+
+function relayInterrupt(pgid) {
+  try {
+    process.kill(-pgid, 'SIGINT');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
 }
 
 function relaySignals(child) {
@@ -171,15 +200,46 @@ function relaySignals(child) {
     const now = performance.now();
     if (now - lastRelay < 500) return;
     lastRelay = now;
-    try {
-      process.kill(-child.pid, 'SIGINT');
-    } catch (error) {
-      if (error.code !== 'ESRCH') throw error;
-    }
+    relayInterrupt(child.pid);
   }
 
   for (const signal of signals) process.on(signal, relay);
   return () => first;
+}
+
+export function groupHasProcesses(pgid) {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    if (error.code === 'EPERM') return true;
+    throw error;
+  }
+}
+
+export function shouldRelayAfterExit({ signal, hasProcesses, relayed }) {
+  return Boolean(signal) && hasProcesses && !relayed;
+}
+
+async function waitForGroup(pgid, firstSignal) {
+  const deadline = performance.now() + 10_000;
+  let relayed = false;
+  for (;;) {
+    const hasProcesses = groupHasProcesses(pgid);
+    // Firebase can start its script during shutdown, after the first relay.
+    if (shouldRelayAfterExit({ signal: firstSignal(), hasProcesses, relayed })) {
+      relayInterrupt(pgid);
+      relayed = true;
+    }
+    if (!hasProcesses) return;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      console.error(`Process group ${pgid} still has processes after the run ended. The wrapper stopped nothing.`);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, Math.min(250, remaining)));
+  }
 }
 
 function readResult(file) {
@@ -214,6 +274,7 @@ async function runOuter(mode, args) {
     });
     firstSignal = relaySignals(child);
     firebase = await waitForExit(child);
+    await waitForGroup(child.pid, firstSignal);
     innerCode = readResult(file);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
