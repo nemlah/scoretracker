@@ -7,21 +7,21 @@ These are the rules that are easy to break and expensive to find broken. When a 
 ## Commands
 
 - `npm test`: unit tests (`tests/unit`), no ports, no emulators.
-- `npm run test:emu`: Firestore rules and repository tests (`tests/emulator`) under the emulators. `npm run test:emu -- tests/emulator/rules.test.js` runs only the files named. It takes existing `*.test.js` paths only: a flag, a glob or a missing file is refused before anything starts.
-- `npm run test:e2e`: the full Playwright suite (chromium and webkit) under the emulators, on 3 workers. `npm run test:e2e -- tests/e2e/viewer.spec.js --project=webkit --grep "…"` passes everything after `--` to `playwright test` unchanged. `PW_WORKERS=1 npm run test:e2e` runs serially, for hunting a flake.
-- Keep the `list` reporter (the config's default): it names every failure, so a flake can be identified afterwards.
-- Emulator and e2e runs need JDK 21 on the PATH (README, Local development) and free ports 8080, 9099 and, for e2e, 4173. A taken port is reported with what holds it, before anything starts; the wrapper never stops another process. Don't run them next to `npm run dev`.
-- Ctrl-C stops a run cleanly; a second Ctrl-C forces firebase out and can leave an emulator running, which the next run's port check names.
+- `npm run test:emu`: Firestore rules and repository tests (`tests/emulator`) under the emulators. `npm run test:emu -- tests/emulator/rules.test.js` runs only the files named. It takes existing `*.test.js` paths only, in plain characters (letters, digits, `_`, `.`, `/`, `-`): a flag, a glob, a missing file or any other character is refused before anything starts.
+- `npm run test:e2e`: the full Playwright suite (chromium and webkit) under the emulators, on 3 workers. `npm run test:e2e -- tests/e2e/viewer.spec.js --project=webkit --grep "live game"` passes everything after `--` to `playwright test` unchanged. `PW_WORKERS=1 npm run test:e2e` runs serially, for hunting a flake.
+- Keep the `list` reporter (`--reporter=list`, the config's default): it names every failure, so a flake can be identified afterwards.
+- Emulator and e2e runs need JDK 21 on the PATH (README, Local development) and free ports 8080, 9099 and, for e2e, 4173. A taken port is reported before anything starts, naming what holds it when `lsof` can; the wrapper never stops another process. Don't run them next to `npm run dev`.
+- Ctrl-C stops a run cleanly (exit 130); a repeat within 500 ms counts as the same Ctrl-C. A later second Ctrl-C forces firebase out and can leave an emulator running. A port still taken 10 s after any run ends is reported, and the next run's port check names it.
 
 ## Test tiers
 
-- Implementers run `npm test` and focused e2e for the files their change touches, with `--project=webkit` for every tracker or phone path.
+- Implementers run `npm test` and focused e2e for the files their change touches, on WebKit as well as chromium (leave out `--project`, or add a `--project=webkit` run).
 - The controller runs the full emulator and e2e suites once per merge, and compares test counts with the base branch.
 
 ## Judging a failure
 
 - Report the first failures as they are, before any rerun.
-- An e2e failure blocks unless the file passes alone and the failure has a known WebKit shape. Known shapes, all WebKit under full-suite load: a `home-new` or live-banner wait timing out after unlock (tracker-look, tracker-access, tracker-loaded); a teardown console gate tripped by "network connection was lost". Anything else blocks.
+- An e2e failure blocks unless the file passes alone and the failure has a known WebKit shape. Known shapes, all WebKit under full-suite load: a `home-new` or live-banner wait timing out after unlock (tracker-look, tracker-access, tracker-loaded); the timing races at tracker-goalies :246, :302, :307, :540, tracker-situations :133, :239 and in tracker-access's `withTwoDevices` tests (match by title if lines moved). Anything else blocks, a console gate tripped by "network connection was lost" included: waiving it is the owner's call.
 - For a known shape, compare rates: run the file with `--repeat-each=5` on the head and on the base. Measured baselines: tracker-access 1/120 (27/11), tracker-look 2/195 (12/12). A head rate clearly above the base blocks.
 - `--last-failed` is for diagnosis. `--pass-with-no-tests`, `--only-changed`, `--shard`, `--test-list` and `--test-list-invert` can pass with zero tests: triage only, never as evidence that a change works.
 
@@ -61,4 +61,4 @@ Each plan has a ledger next to it, `docs/superpowers/plans/<plan-file-name>-ledg
 - rulings, one line each: decision, reason, cost if wrong;
 - deferred items, one line each, with where they went.
 
-Raw prompts, reports and review output stay in the git-ignored `.superpowers/sdd/`.
+Raw prompts, reports, review output and diffs stay in the git-ignored `.superpowers/sdd/`.

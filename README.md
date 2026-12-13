@@ -93,7 +93,7 @@ npm run dev
 
 End-to-end tests run on three Playwright workers by default, each with its own Firestore emulator project. For a serial run, use `PW_WORKERS=1 npm run test:e2e`.
 
-To run part of a suite, pass files after `--`: `npm run test:e2e -- tests/e2e/viewer.spec.js --project=webkit` hands everything after `--` to `playwright test` unchanged (`--grep` included), and `npm run test:emu -- tests/emulator/rules.test.js` runs only the emulator test files named. Both check ports 8080 and 9099 (and 4173 for end-to-end) first, and report a taken port and what holds it before starting anything.
+To run part of a suite, pass files after `--`: `npm run test:e2e -- tests/e2e/viewer.spec.js --project=webkit` hands everything after `--` to `playwright test` unchanged (`--grep` included), and `npm run test:emu -- tests/emulator/rules.test.js` runs only the emulator test files named. Both check ports 8080 and 9099 (and 4173 for end-to-end) first, and report a taken port before starting anything, naming what holds it when `lsof` can.
 
 `npm run dev` starts the emulators for project `demo-scoretracker`, seeds the local edit code `TEST01`, and serves the site. Open:
 
