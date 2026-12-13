@@ -13,6 +13,7 @@
 | 1 wrapper | medium | Codex gpt-6.3-astra high (all 3 fix rounds); reviews Sonnet high | 3 | R0 0C 2I 4M · R1 0 · live 1I · R2 4M · R3 2M | `33c490c` (merged `397f405`) | `npm test` 485/485; plan Step 8 live checks, Ctrl-C race 5/5 clean |
 | 2 AGENTS.md | medium | Opus (main session); reviews Codex gpt-6.3-astra high | 2 | R0 0C 3I 5M · R1 1I · R2 0 | `238265b` | every AGENTS.md/README command as written: rules 11/11; viewer webkit `--grep "live game"` 3/3; viewer webkit 41/41 |
 | Final | — | — | | | `397f405` | `test:emu` 61/61 (main 61/61); `test:e2e` 1194 passed, 16 skipped, 0 failed, 3 workers; `--list` 1210 in 31 files (main 1210 in 31) |
+| Final review | — | Opus high review; fix wave Codex gpt-6.3-astra high, re-review Sonnet high | 1 | R0 0C 0I 4M · R1 0 | `d53416e` (head `e38460b`) | `npm test` 486/486; live Ctrl-C re-check: startup race 2/2 and after Running exit 130 clean; `test:emu` 61/61; `test:e2e` 1194 passed, 16 skipped, 0 failed, 3 workers |
 
 ## Rulings
 
@@ -29,6 +30,7 @@
 - Task 1: accepted the microsecond windows between the inner step's check and its spawn (R2 M, R3 M) — the post-exit relay covers both — cost if wrong: a runner against stopped emulators until firebase exits.
 - Task 2: the flake waiver names only the listed lines and titles; "Two open devices…" and the network-loss console gate are not waived (owner's call) — cost if wrong: a known flake blocks a merge until the owner waives it.
 - Task 2 Step 4: `npm install`, `npx playwright install chromium webkit` and `npm run dev` not re-run — setup commands this plan does not change — cost if wrong: a README setup step that drifted unnoticed.
+- Final review (Opus high, 0C 0I 4M): one fix wave by Codex for all four, code and verbatim AGENTS.md text in one commit, one Sonnet high re-review — all four were small and in Task 1's code or its docs — cost if wrong: one more wave.
 
 ## Notes
 
@@ -44,3 +46,4 @@ All Task 1 (`scripts/with-emulators.mjs`). The final review (Opus high) triaged 
 - A listener bound only to `::1` passes the port pre-check.
 - A process group left with only never-reaped zombies waits the full 10 s and prints the "still has processes" line.
 - Test gaps: `finalCode` with a non-zero firebase code and a signal; `parseResult` with leading zeros; no unit test of the interrupt-marker wiring (a controller check covered it: marker present → 130 and no runner; absent → runner ran).
+- From the fix-wave re-review (Sonnet high): the post-exit relay in `waitForGroup` still lets an unexpected errno (not ESRCH or EPERM) escape `runOuter`, skipping the port wait and exit-code mapping; the temp dir is still removed. Pre-existing, no known trigger: left here.
