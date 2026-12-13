@@ -183,17 +183,17 @@ async function runInner(mode) {
   return result;
 }
 
-export function relayInterrupt(pgid, { afterExit = false } = {}) {
+export function relayInterrupt(pgid) {
   try {
     process.kill(-pgid, 'SIGINT');
   } catch (error) {
-    // macOS can report EPERM when only unreaped zombies remain.
-    if (error.code === 'ESRCH' || (afterExit && error.code === 'EPERM')) return;
+    // macOS can report EPERM for a zombie group before Node observes the exit.
+    if (error.code === 'ESRCH' || error.code === 'EPERM') return;
     throw error;
   }
 }
 
-function relaySignals(child, marker) {
+export function relaySignals(child, marker) {
   let first = null;
   let lastRelay = -Infinity;
 
@@ -212,7 +212,11 @@ function relaySignals(child, marker) {
     const now = performance.now();
     if (now - lastRelay < 500) return;
     lastRelay = now;
-    relayInterrupt(child.pid);
+    try {
+      relayInterrupt(child.pid);
+    } catch (error) {
+      console.error(`Could not relay the interrupt: ${error.message}`);
+    }
   }
 
   for (const signal of signals) process.on(signal, relay);
@@ -241,7 +245,7 @@ async function waitForGroup(pgid, firstSignal) {
     const hasProcesses = groupHasProcesses(pgid);
     // Firebase can start its script during shutdown, after the first relay.
     if (shouldRelayAfterExit({ signal: firstSignal(), hasProcesses, relayed })) {
-      relayInterrupt(pgid, { afterExit: true });
+      relayInterrupt(pgid);
       relayed = true;
     }
     if (!hasProcesses) return;

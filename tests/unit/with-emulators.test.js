@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseCli, checkEmuArgs, finalCode, encodeArgs, decodeArgs, firebaseArgv, innerSpawn,
   parseResult, leftoverMessage, portsFor, parseLsof, portMessage, checkInterfaces,
-  preSpawnCode, writeResult, relayInterrupt, shouldRelayAfterExit, groupHasProcesses,
+  preSpawnCode, writeResult, relayInterrupt, relaySignals, shouldRelayAfterExit, groupHasProcesses,
 } from '../../scripts/with-emulators.mjs';
 
 test('a symlinked script directory still runs the CLI', t => {
@@ -104,20 +104,34 @@ test('after Firebase exits only an interrupted run with group members gets one m
   }
 });
 
-test('only the post-exit relay tolerates EPERM from a zombie group', t => {
+test('the interrupt relay tolerates zombie and missing groups before and after exit', t => {
   let code = 'EPERM';
   t.mock.method(process, 'kill', (pid, signal) => {
     assert.equal(pid, -4242);
     assert.equal(signal, 'SIGINT');
     throw Object.assign(new Error(code), { code });
   });
-  assert.throws(() => relayInterrupt(4242), { code: 'EPERM' });
-  relayInterrupt(4242, { afterExit: true });
+  relayInterrupt(4242);
   code = 'ESRCH';
   relayInterrupt(4242);
-  relayInterrupt(4242, { afterExit: true });
   code = 'EINVAL';
-  assert.throws(() => relayInterrupt(4242, { afterExit: true }), { code: 'EINVAL' });
+  assert.throws(() => relayInterrupt(4242), { code: 'EINVAL' });
+});
+
+test('the signal listener reports an unexpected relay error and keeps the interrupt', t => {
+  const listeners = new Map();
+  t.mock.method(process, 'on', (signal, listener) => listeners.set(signal, listener));
+  t.mock.method(fs, 'writeFileSync', () => {});
+  t.mock.method(process, 'kill', () => {
+    throw Object.assign(new Error('invalid signal'), { code: 'EINVAL' });
+  });
+  const errors = t.mock.method(console, 'error', () => {});
+  const firstSignal = relaySignals({ pid: 4242, exitCode: null, signalCode: null }, 'marker');
+  listeners.get('SIGINT')('SIGINT');
+  assert.equal(firstSignal(), 'SIGINT');
+  assert.deepEqual(errors.mock.calls.map(call => call.arguments), [
+    ['Could not relay the interrupt: invalid signal'],
+  ]);
 });
 
 test('the detached group is empty once its only child exits', async () => {
