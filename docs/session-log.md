@@ -1,5 +1,13 @@
 # Session log
 
+## 21/12/2026 - Browser-tab favicon deployed (main 69b0f9c)
+- **Shipped:** `img/favicon.svg` and `img/favicon-32.png`, linked from the viewer and the tracker. No JS, CSS or service worker change; SW cache stays `wp-shell-v7`.
+- **Pre-deploy:** no live game (5 of 5 final, and the owner said so); `npm test` 487/487 on main. The owner approved the push after seeing the open tracker-access:180 failure (4/20 on main and on the branch).
+- **Pages:** built 69b0f9c, served after about 42 s; both icon files match the repo byte for byte.
+- **Live check (headless Chromium):** the viewer shows results, the tracker reaches the unlock screen in the same browser context, both icons decode, no console errors. Not checked in Safari.
+- **Owner action:** none needed for phones. A browser may show the old blank icon until the page is reloaded.
+- **Where we left off:** next candidate is the tracker-access:180 test race (`knowsOtherHolds`), cause unconfirmed.
+
 ## 21/12/2026 - Browser-tab favicon: branch ready, not merged (feat/favicon e764539)
 - Done: `img/favicon.svg` (white block G on the accent #0057B8, drawn on the 16 px grid) and `img/favicon-32.png`, rendered by `scripts/brand-assets.mjs`; both linked from `index.html` and `track.html`. The crest was tried first and is unreadable at 16 px.
 - `sw.js` is unchanged on purpose (cache stays `wp-shell-v7`): a tab icon isn't needed offline.
