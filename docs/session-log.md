@@ -1,5 +1,14 @@
 # Session log
 
+## 21/12/2026 - Browser-tab favicon: branch ready, not merged (feat/favicon e764539)
+- Done: `img/favicon.svg` (white block G on the accent #0057B8, drawn on the 16 px grid) and `img/favicon-32.png`, rendered by `scripts/brand-assets.mjs`; both linked from `index.html` and `track.html`. The crest was tried first and is unreadable at 16 px.
+- `sw.js` is unchanged on purpose (cache stays `wp-shell-v7`): a tab icon isn't needed offline.
+- Codex gpt-6.3-astra high wrote it, 0 fix rounds; Sonnet high review 0C 0I 2M (accepted). Unit 487/487, `test:emu` 61/61, Chromium fetches the SVG on both pages.
+- Full `test:e2e`: 1188 passed, 16 skipped, 6 failed. Five were `home-new` unlock timeouts or tracker-access:180 on WebKit; tracker-access:180 also failed on chromium. The test browsers never request the icon.
+- Rates, head against main: tracker-access:180 4/20 and 4/20; five WebKit tracker files x5, alternating, 2/1935 and 4/1935 (a first pair under uneven load gave 6/645 and 0/645).
+- Open: tracker-access:180 is not a known shape, so merging needs the owner's waiver. Suspected test race: `knowsOtherHolds` takes A offline before A has heard that B holds control.
+- Where we left off: waiting for the owner to choose merge, and separately deploy (live-game check first).
+
 ## 13/12/2026 - Focused tests + AGENTS.md deployed (main b0f27ad)
 - **Shipped:** 21 commits pushed (70df5ed..b0f27ad): `scripts/with-emulators.mjs`, its unit tests, `package.json` scripts, AGENTS.md, CLAUDE.md, README, plan/spec/ledger docs. No app or SW files changed; SW cache stays `wp-shell-v7`.
 - **Pre-deploy:** no live game (5 of 5 games final); `npm test` 486/486 on main.
