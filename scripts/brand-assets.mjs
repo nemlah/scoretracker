@@ -1,4 +1,5 @@
 // Renders the home-screen icons and the link preview image from img/anog-crest.png.
+// Renders the 32px browser-tab icon from img/favicon.svg.
 // Run with `node scripts/brand-assets.mjs`; the PNGs are committed.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,6 +8,11 @@ import { chromium } from '@playwright/test';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const crest = `data:image/png;base64,${readFileSync(join(root, 'img/anog-crest.png')).toString('base64')}`;
+const favicon = `data:image/svg+xml;base64,${readFileSync(join(root, 'img/favicon.svg')).toString('base64')}`;
+
+const faviconHtml = `<!doctype html><html><body style="margin: 0">
+  <img src="${favicon}" width="32" height="32" style="display: block" alt="">
+</body></html>`;
 
 const iconHtml = size => `<!doctype html><html><head><meta charset="utf-8"><style>
   html, body { margin: 0; }
@@ -27,7 +33,7 @@ const ogHtml = `<!doctype html><html><head><meta charset="utf-8">
   <span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 12px; background: #FFC23D"></span>
 </div></body></html>`;
 
-// Decoded, not just complete: a broken or undecodable crest rejects here instead of being photographed half-drawn.
+// Decoded, not just complete: a broken or undecodable image rejects here instead of being photographed half-drawn.
 const decodeImages = page => page.evaluate(() => Promise.all(
   [...document.images].map(img => img.decode().catch(error => {
     throw new Error(`image failed to decode: ${img.src.slice(0, 40)}: ${error.message}`);
@@ -43,6 +49,12 @@ try {
     await page.screenshot({ path: join(root, `img/icon-${size}.png`) });
     await page.close();
   }
+
+  const faviconPage = await browser.newPage({ viewport: { width: 32, height: 32 } });
+  await faviconPage.setContent(faviconHtml);
+  await decodeImages(faviconPage);
+  await faviconPage.screenshot({ path: join(root, 'img/favicon-32.png'), omitBackground: true });
+  await faviconPage.close();
 
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.setContent(ogHtml, { waitUntil: 'networkidle' });

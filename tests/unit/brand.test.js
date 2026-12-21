@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { team } from '../../js/config.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = path => readFileSync(join(root, path), 'utf8');
@@ -20,6 +21,14 @@ test('icons exist at their sizes', () => {
   assert.deepEqual(pngSize('img/icon-192.png'), [192, 192]);
   assert.deepEqual(pngSize('img/icon-512.png'), [512, 512]);
   assert.deepEqual(pngSize('img/og.png'), [1200, 630]);
+  assert.deepEqual(pngSize('img/favicon-32.png'), [32, 32]);
+});
+
+test('favicon uses the 16px grid and team accent', () => {
+  const svg = read('img/favicon.svg');
+  assert.match(svg, /<svg\b[^>]*\sviewBox="0 0 16 16"/);
+  const background = svg.match(/<rect\b[^>]*\sfill="([^"]+)"/)?.[1];
+  assert.equal(background?.toLowerCase(), team.accent.toLowerCase());
 });
 
 test('manifest is valid', () => {
@@ -41,9 +50,11 @@ test('manifest is valid', () => {
 test('pages link the icons', () => {
   const index = read('index.html');
   const track = read('track.html');
-  const touch = '<link rel="apple-touch-icon" href="img/icon-180.png">';
-  assert.ok(index.includes(touch), 'index.html has the apple-touch-icon');
-  assert.ok(track.includes(touch), 'track.html has the apple-touch-icon');
+  for (const [file, html] of [['index.html', index], ['track.html', track]]) {
+    assert.ok(html.includes('<link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">'), `${file} has the PNG favicon`);
+    assert.ok(html.includes('<link rel="icon" href="img/favicon.svg" sizes="any" type="image/svg+xml">'), `${file} has the SVG favicon`);
+    assert.ok(html.includes('<link rel="apple-touch-icon" href="img/icon-180.png">'), `${file} has the apple-touch-icon`);
+  }
   assert.ok(index.includes('<link rel="manifest" href="manifest.webmanifest">'));
   assert.ok(index.includes('<meta property="og:title" content="ANOG live score">'));
   assert.ok(index.includes('<meta property="og:description" content="Every game, goal by goal">'));
@@ -61,5 +72,7 @@ test('shell lists the manifest and icons', () => {
   for (const file of ['manifest.webmanifest', 'img/icon-180.png', 'img/icon-192.png', 'img/icon-512.png']) {
     assert.ok(shell.includes(`'./${file}'`), `SHELL lists ./${file}`);
   }
-  assert.ok(!shell.includes('og.png'), 'og.png stays out of the shell');
+  for (const file of ['og.png', 'favicon.svg', 'favicon-32.png']) {
+    assert.ok(!shell.includes(file), `${file} stays out of the shell`);
+  }
 });
